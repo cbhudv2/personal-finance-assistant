@@ -1,0 +1,28 @@
+services:
+  finance-assistant:
+    image: ${APP_IMAGE:?APP_IMAGE must name an immutable release}
+    container_name: finance-assistant
+    restart: unless-stopped
+    init: true
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////data/finance.db
+      HEALTH_STATE_PATH: /tmp/finance-assistant/health.json
+    volumes:
+      - finance-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  finance-data:
+    name: finance-assistant-data

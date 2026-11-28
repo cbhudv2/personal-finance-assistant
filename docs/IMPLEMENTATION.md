@@ -1,0 +1,512 @@
+# Implementation decisions and verification
+
+## Phase 0 — Foundation
+
+Verified on 2026-11-28. Phase 0 acceptance criteria passed locally:
+
+- Locked dependency synchronization succeeded with Python 3.12.
+- Ruff lint, Ruff formatting verification, strict mypy and all 23 automated tests passed.
+- A live test of `zai-glm-5-3-flash` with the user's Mistral account passed. The SDK
+  received a native function call, strict argument validation succeeded, and a second
+  request returned the synthetic tool result. No financial records were sent or created.
+- GitHub CI is configured but has not been published or run in this session.
+
+The verification used uv 0.9.13, Python 3.12.12, mistralai 2.10.1, APScheduler 3.11.3,
+SQLAlchemy 2.1.9 and Pydantic 2.14.4. Phase 1 adds SQLAlchemy's required asyncio extra
+(greenlet). Exact transitive versions are in `uv.lock`.
+The Mistral dependency requires the SDK 2.10 interface used by the smoke test.
+APScheduler is constrained below 4 to avoid mixing incompatible scheduler APIs.
+
+### Decisions
+
+- The technical specification takes precedence over the business idea document.
+- Per the user's approved plan, local checks and phase-specific acceptance criteria
+  gate development phases. A hosted CI run is required before production deployment,
+  rather than before completing each development phase.
+- Settings are loaded explicitly, never during package import. The smoke test has a
+  smaller settings model so it does not require Telegram credentials. Environment
+  variables take precedence over local `.env`; no credentials are committed.
+- Specification constants (EUR, financial timezone, history window, exclusion threshold,
+  expiry and schedule hours) are validated rather than silently accepting financial
+  behavior outside the approved specification. The model identifier is configurable.
+- The foundation entry point validates configuration only. Polling, AI orchestration,
+  scheduler execution and deployment are not represented as implemented.
+- Logs contain allowlisted events and restricted metadata only. Arbitrary dependency
+  log messages, tracebacks, API response bodies and conversation text are not rendered.
+- Automated API tests exercise the real SDK against an HTTP mock transport. A socket
+  guard blocks external connections; loopback remains available for Windows asyncio's
+  internal wakeup sockets. Temporary test files stay in ignored `.cache/pytest`.
+- The live smoke command has an overall timeout, disables SDK retries and uses only one
+  allowlisted synthetic lookup. It is separate from production AI orchestration and CI.
+
+## Phase 1 — Financial core
+
+Implemented after the Phase 0 gate above. Acceptance verified on 2026-11-28 with
+115 passing offline tests, Ruff lint/format checks, strict mypy and locked dependency
+synchronization. GitHub CI has not been run remotely.
+
+### Financial and persistence decisions
+
+- Pure immutable domain records contain integer EUR cents, supported types/categories,
+  effective dates and explicit savings authorization. SQLite integer range is validated
+  for individual amounts and aggregate balances; no silent overflow or money rounding.
+- Numeric money parsing accepts an extracted decimal number, not arbitrary natural
+  language. Currency labels never trigger conversion. Parsing `$30` from a message
+  into the normalized number `30` belongs to the later AI adapter.
+- Full replay orders by effective date and stable ID. New records sort after existing
+  same-day records, in batch order. All historical intermediate balances are checked.
+  Replay reports authorization increases as data so preparation can disclose them.
+- Closing keys identify the month being closed. Opening/closing savings describe the
+  amounts immediately before/after its transfer, not savings at the start of the month.
+  `closed_at` is the UTC instant of the following month's local midnight; `updated_at`
+  records recomputation. Closing includes empty months and never changes total wealth.
+- The seven specified tables are frozen in the initial Alembic migration. Database
+  constraints enforce financial row validity and uniqueness for source updates and job
+  periods. Confirmed transaction IDs use SQLite AUTOINCREMENT and are never reused.
+- Database access uses aiosqlite and SQLAlchemy async sessions. Explicit SQLite BEGIN
+  semantics make rollback include DDL and financial writes. Financial units of work use
+  BEGIN IMMEDIATE plus one shared process-level asyncio lock. SQLite waits at most five
+  seconds for competing writers; a failure rolls back the entire operation.
+- The database checks its Alembic revision before the first application transaction.
+  Schema creation is explicit. The initial downgrade refuses to drop financial history;
+  there is no backup/restore feature or automatic database rollback.
+- Confirmed transactions are authoritative. Balances are replay results; closing rows
+  are derived and updated only when changed. No independently mutable balance table is
+  introduced. Tracking metadata initializes once; repeated reconstruction is idempotent.
+
+### Internal service contracts
+
+- `MutationBatch` is strict validated JSON with create/update/delete operations, immutable
+  drafts and original transaction versions. Each batch is homogeneous; compatible
+  creates, updates or deletes can contain multiple records. Transport orchestration is
+  deferred to Phase 2; mixed-operation message handling is not claimed as implemented.
+- `FinancialService.prepare` simulates the confirmed ledger and persists one independent
+  pending operation. Source update deduplication and pending creation are atomic. Pending
+  income cannot fund another operation. Expiry is 24 hours from original preparation.
+- `confirm` is an internal trusted integration seam, with no Telegram/AI route yet. The
+  future Telegram adapter must authenticate chat and sender and call it only from inline
+  callbacks. AI tools must only prepare operations. No current entry point commits user
+  financial changes.
+- Confirmation checks status, expiry, operation version and original transaction versions
+  under the write lock. Changed financial effects increment the pending version and
+  require a refreshed confirmation, even if the earlier click authorized savings.
+  Insufficient funds or conflicting edits leave the ledger unchanged.
+- Funding previews identify existing transactions by ID and new records by batch index,
+  keeping allocated future IDs out of the consent contract. All increased savings use,
+  including increases on other historical records, must be disclosed and authorized.
+- Ledger changes, increased authorizations, derived closings, financial revision and
+  confirmed status commit atomically. Authorization changes increment affected record
+  versions. Repeated confirmations return the recorded outcome without another mutation.
+- Cancellation and expiry have no financial effect and clear matching active edit context.
+  Expiry is enforced when an operation is acted upon; background expiry, editing UI and
+  keyboard management remain Phase 2 work.
+
+### Acceptance evidence
+
+Tests cover zero initialization and restart preservation, available-first funding,
+explicit savings use, all-or-nothing batches, independent pending operations, technical
+update deduplication, duplicate callbacks, stale confirmation refresh, source record
+version conflicts, and rollback after a failure following ledger writes.
+
+Replay tests cover backdated creation/update/deletion, historical insufficiency, increased
+savings authorizations, stable same-day ordering, leap days, year boundaries, inactive
+months, zero transfers, and concurrent closing/confirmation. SQLite integration tests
+verify all four PRAGMAs, model/migration agreement, SQL constraint enforcement, UTC closing
+timestamps across DST, non-reused IDs, migration preservation and rejection of unmigrated
+databases. Import-boundary tests guard the domain/application separation.
+
+These exercise the financial backend portions of AT-01–AT-13, AT-27–AT-30 and AT-34.
+They do not certify the corresponding Telegram presentation or end-to-end workflows.
+Forecast threshold validation is tested, but user toggles and forecast calculations
+remain later-phase work. No scheduler, Telegram polling or production deployment runs.
+
+## Phase 2 — Telegram and pending workflow
+
+Verified locally on 2026-11-28: 177 offline tests, Ruff lint and formatting checks,
+strict mypy, and locked dependency synchronization pass. Telegram tests use aiogram's
+real dispatcher with a recording mock API session and real temporary SQLite databases.
+No live Telegram messages, polling session, GitHub push or deployment were performed.
+
+### Implemented behavior
+
+- Authorization runs at the update boundary. Both private chat ID and sender ID must
+  equal the configured owner. Unauthorized groups, senders, callbacks, inline callbacks,
+  inaccessible messages and unsupported update types are ignored before persistence.
+- `/start`, `/balance`, `/today`, `/week`, `/month` and `/help` bypass AI. Read commands
+  use one consistent backend snapshot; command aggregates include every confirmed
+  expense, including expenses excluded from future forecasting. `/start` never resets data.
+- Plain-text templates support English and Montenegrin/Serbian Latin with English
+  fallback. Persisted preferred language governs replies/buttons; `DEFAULT_LANGUAGE`
+  initializes new tracking metadata. Detecting language from natural text is Phase 3.
+- Backend-prepared create/update/delete batches show all relevant records, before/after
+  values, totals, per-expense funding, increased savings authorizations and expiry.
+  Historical authorization increases identify affected expense descriptions/dates too.
+- Long confirmations are split without dropping content or breaking Unicode. Every
+  part identifies its operation/version; the final message alone carries the keyboard
+  for the entire batch. Descriptions are quoted; HTML parsing is disabled.
+- Explicit savings authorization has its own callback action and visible button label.
+  A normal confirmation cannot authorize disclosed savings use. The backend revalidates
+  the ledger and funding under the financial write lock before any commit.
+- Edit persists a selected operation. Strict `DraftPatch` arguments support backend
+  revisions, revalidation and version increments, preserving original expiry. Old buttons
+  cannot commit a revised proposal. Invalid revisions leave the proposal and ledger intact.
+- Forecast exclusion mechanics are implemented here because the Phase 2 confirmation
+  workflow requires their buttons. They are per-expense, off by default, available only
+  above 15000 cents, and cleared if an edit lowers an expense to the threshold or below.
+  Patch inputs cannot set exclusion; only its dedicated user callback can toggle it.
+- Cancellation, confirmation and expiry clear only matching active edit context. All
+  pending operations remain independent. Callback queries are acknowledged promptly,
+  including duplicate and malformed authorized callbacks.
+- Authorized user text and assistant replies/outcomes are persisted. Callback payloads
+  are not fabricated into conversational user messages. Read-only/text updates are
+  deduplicated when recorded; callback processing is recorded after its idempotent state
+  transition. Cancelled handlers leave callbacks retryable. Sending messages after an
+  ambiguous delivery failure cannot promise exactly-once delivery.
+
+### Presentation binding and migration
+
+- Revision `0002` adds nullable `pending_operations.presented_version` via ADD COLUMN.
+  It preserves the original migration, confirmed rows, IDs and pending payloads. There
+  is no financial-table rebuild. Downgrade is refused to preserve authorization metadata.
+- Publication first sends review text without buttons, durably binds its message ID,
+  edits in the keyboard, then records the successfully presented version. Callback
+  commits check the binding and presented version again inside the financial transaction.
+  Forging a newer version number cannot authorize an undisplayed revision.
+- Changed financial effects increment the operation version and require another click.
+  A failed refresh delivery cannot commit the new version. Terminal transitions reset
+  the presentation marker; successful keyboard cleanup records their final presentation.
+- Startup restores unpresented bound confirmations and removes outstanding terminal
+  keyboards. Completed cleanup is persisted, so restarts do not repeatedly process old
+  success messages. A 60-second housekeeping loop retries safe message edits and expires
+  overdue proposals. Every operation action also enforces its exact 24-hour deadline.
+- No financial DB transaction or financial write lock spans Telegram API calls. Failed
+  terminal-message delivery leaves committed finances intact; retrying cannot duplicate
+  the financial mutation. Metadata-only logs suppress raw Telegram errors and payloads.
+
+### Runtime and phase boundary
+
+The entry point validates settings, verifies migrations, reconstructs financial state,
+recovers pending UI, registers commands, and starts one aiogram dispatcher plus expiry
+housekeeping. It never initializes a production Mistral client. Command registration
+and safe message edits have bounded transient retries. On polling shutdown aiogram has
+20 seconds to drain handlers; housekeeping is cancelled and awaited, then Telegram and
+database resources are closed. The aiogram minimum is pinned to 3.34 for that drain API.
+
+Tests cover command routing, private-chat/sender authorization, batches, savings labels,
+historical authorization disclosure, stale/unpresented/forged callbacks, message binding,
+duplicate updates/clicks, revision rollback, independent expiry, persistent edit context,
+Unicode limits, localization, transient delivery failure, startup recovery, additive
+migration preservation and runtime cleanup. These verify Phase 2's backend-prepared
+confirmation acceptance criterion without live external services.
+
+Natural-language creation, interpreting edit text, tool orchestration and automatic
+language detection remain Phase 3. No manual financial-entry commands or replacement
+parsers were introduced. Scheduled finance/report/reminder jobs are Phase 4; purchase
+forecasts and comparisons are Phase 5. Production image delivery and health verification
+remain Phase 6. Phase 2 does not certify those later acceptance scenarios.
+
+## Phase 3 — Native AI orchestration
+
+Verified locally on 2026-11-28: 230 offline tests, Ruff lint/format checks, strict mypy,
+and locked dependency synchronization pass. The full agent also passed a live synthetic
+Mistral check: a “$30 groceries” message prepared a 3000-cent EUR expense in an isolated
+temporary database while confirmed balances stayed unchanged. No Telegram messages or
+production financial records were used in that check. Hosted CI has not been run.
+
+### Interfaces and orchestration
+
+- The official Mistral SDK runs native function calls. The configured model ID is passed
+  on every completion; the target's `low` reasoning effort is used. SDK automatic retries
+  are disabled so the application controls the complete request budget.
+- Seven implemented tools are advertised: prepare transactions, search, prepare update,
+  prepare delete, revise pending operation, get balance and financial summary. Input
+  JSON Schema comes from strict Pydantic models. Unknown tools/fields, invalid enums,
+  booleans/floats as integer cents, malformed dates and excessive query bounds are rejected.
+  No commit, savings-consent, arbitrary SQL, Python, shell or filesystem tools exist.
+- Query bounds are 1–100 search rows and offsets 0–10000. Sorting uses an explicit
+  date/amount/creation-time allowlist and stable ID tie-break. Description matching is
+  parameterized literal substring search, including escaping SQL wildcard characters.
+  Exact-ID filtering supports precise references without scanning pages.
+- Backend summaries aggregate all matching confirmed records independently of search
+  pagination. Outputs include income, expenses, net savings, count, excluded expenses,
+  categories, typed group totals, Decimal daily averages and savings rate. Filtered totals
+  are labelled. Averages use inclusive elapsed calendar days in the requested range;
+  future range tails do not inflate the denominator. Zero-income savings rate is null.
+- `MessageInterpreter.respond` is the transport-independent bot integration port. The
+  agent returns either reply text or a persisted operation ID. Telegram still renders all
+  mutation confirmations and success messages, suppressing model-written proposal text.
+
+### Context, receipts and atomic proposals
+
+- Requests contain the baseline system instructions, frozen local request time,
+  Europe/Podgorica, EUR, preferred language, exactly the last 15 preceding conversational
+  messages plus the current message, and selected edit context. No implicit ledger dump
+  is sent. Tool-call exchanges remain inside the active request and are not persisted
+  as conversational messages. All actual user/assistant conversational text is retained.
+- Revision `0003` adds nullable `chat_messages.source_update_id` with a unique index and
+  `processed_updates.operation_id`. Existing rows and financial tables are preserved.
+  Alembic accepts an explicit programmatic database URL override, allowing synthetic
+  verification to ignore any production DATABASE_URL in the environment.
+- Incoming AI messages are recorded once before network activity. Failed/cancelled
+  requests remain retryable without duplicating the user's history row. Final pending
+  creation/revision and the update-to-operation receipt are persisted atomically.
+  Duplicate completed requests reuse their receipt without another model call.
+- Mutation tools validate and stage proposals in request-local memory; their result
+  explicitly reports `staged` and `persisted: false`. After a valid complete proposal
+  reply, one backend transaction simulates the full batch and persists one pending
+  operation. A timeout, API failure, clarification or incomplete batch cannot leave a
+  partially prepared subset. Pending records still have no financial effect.
+- Compatible create/update/delete calls in one message share one atomic batch. `Change`
+  now has an optional per-item operation type; older payloads default to their original
+  batch type. Mixed batches use the existing update container type, preserving the
+  database enum and the stable insertion order of new records.
+- Updates/deletions must reference records actually returned by search in the current
+  request. The backend retains their observed versions and rejects concurrent changes
+  at final preparation. The prompt requires clarification for ambiguous matches rather
+  than silently selecting a record; explicit latest/last-N/all selections are supported.
+- Pending revisions retain original targets, versions, expiry and user-selected forecast
+  exclusions when eligible. AI patch schemas cannot set exclusion or savings permission.
+  The same pure revision helper is used by the pending service and AI staging. Revising
+  an expired, concurrently changed or unselected operation fails safely.
+- Detected language is validated as a language code and persisted with the successful
+  request and its user message. Natural replies follow it; deterministic templates keep
+  the English/Montenegrin-Serbian scope and English fallback described in the specification.
+
+### Budgets, formatting and reliability
+
+- The default overall request deadline is 30 seconds, including tools and retries. At
+  most five native tool rounds execute. The request shares at most two transient retries
+  for transport errors and allowlisted HTTP statuses; authentication errors are not retried.
+  Reused native call IDs return cached tool results and cannot duplicate staged records.
+- Normal tool-capable turns use native chat formatting. A nonconforming final response
+  gets one separate, tools-disabled JSON formatting turn; Pydantic validates the result.
+  This was required by the live test: combining JSON-only mode with native tool selection
+  caused the model to skip its function call. The guard rejected those attempts before
+  any pending expense was saved. The corrected protocol passed the synthetic live check.
+- Financial answers must reference successful current-request read-tool IDs. This proves
+  authoritative retrieval occurred; it does not formally verify every word generated by
+  the model. Financial calculations, validation and confirmations remain backend-owned.
+- A malformed mutation after earlier staged changes aborts the whole batch. Invalid
+  arguments before any staged mutation can be corrected within the remaining tool budget.
+  This prevents a correction attempt from silently retaining only part of a user message.
+- Natural-language requests have a separate serialization lock. No financial lock or DB
+  write transaction spans a Mistral request; commands and callback handling continue while
+  the model waits. Startup creates the SDK client without testing remote availability;
+  shutdown closes both owned SDK HTTP clients as well as Telegram and SQLite resources.
+- Logs record event metadata, class and latency only. They never include raw model replies,
+  tool arguments, full conversations, tokens or SDK response bodies. The optional verifier
+  prints only pass/fail and fixed backend protocol diagnostics, then removes its temporary DB.
+
+### Acceptance evidence and phase boundary
+
+Tests exercise natural creation followed by Telegram confirmation, mixed atomic changes,
+search-before-edit/delete, active pending editing through Telegram, stale/undisplayed
+keyboards, language persistence, exact context limits, read evidence, complete aggregates,
+literal search, strict schemas, duplicate updates/calls, cancellation, transient/permanent
+failure, failed final formatting and concurrent record changes. Commands and buttons are
+tested while the model is blocked. Legacy pending payloads/history survive the additive
+migration. A programmatic verification URL cannot accidentally open the environment DB.
+
+These cover the Phase 3 creation/edit/delete/Q&A criterion and applicable AI portions of
+AT-06/07, AT-22, AT-25/26 and AT-30–34. NLP interpretation is model-driven and confirmations
+remain the final user review; the synthetic live test is not a certification of every
+language or phrasing. Comparison, affordability and insight tools are not advertised until
+their deterministic Phase 5 implementations exist. Scheduled finance jobs remain Phase 4.
+
+The migration reads old records, but new mixed-operation payloads require the new code.
+Future deployment rollback must account for payload compatibility as well as SQL schema
+compatibility; blindly restarting an older image is not promised.
+
+## Phase 4 — Automation
+
+Verified on 2026-11-28 with 251 offline tests, Ruff lint/format checks and strict mypy.
+APScheduler 3.x registers one coroutine instance per job in Europe/Podgorica: closing
+on the first at 00:00, monthly report at 09:00, Sunday weekly report at 18:00 and daily
+reminder at 21:00. Named `sun`, ZoneInfo, coalescing and a 60-second dispatch/misfire grace
+avoid weekday ambiguity and stale nonweekly notifications. Scheduling has no AI dependency.
+
+Revision `0004` adds nullable deterministic notification payloads and a delivery cursor
+to `scheduled_jobs`. Execution and notification timestamps remain separate. Financial
+closing reconstruction and execution preparation use the financial lock/transaction;
+Telegram delivery happens afterward. Retries never repeat a savings transfer. Successful
+chunks advance the durable cursor; a crash after acceptance but before recording progress
+can still duplicate a Telegram message, as acknowledged by the specification.
+
+Startup reconstructs every past financial boundary, skips old weekly backlog, and
+recovers only the latest due weekly report. Repeated restarts do not drain older reports.
+Missed daily reminders, monthly reports and closing notifications are not replayed.
+Current-month closing includes zero transfers. A confirmed expense for today's effective
+date suppresses the reminder; pending expenses, income and other dates do not.
+
+Scheduled reports use shared English/Montenegrin-Serbian templates and backend aggregates,
+including category totals, actual net savings, undefined zero-income savings rate,
+closing savings and largest expenses/categories. Normal weekly reports use confirmation
+timestamps at the Sunday cutoff; recovered reports use current known records and are
+labelled recovered/recomputed. Prior-period comparisons use current versions of records
+and are labelled accordingly; the ledger has no historical version archive. No reports
+for cutoffs preceding tracking are delivered. Notifications enter conversation history
+through the existing Telegram sender. Scheduler tasks are cancelled/awaited before clients
+and SQLite close.
+
+Tests cover normal/idempotent/zero closings, failed delivery, partial chunk retry,
+reminder eligibility, missed-boundary reconstruction without notifications, latest-week
+recovery, before-tracking suppression, cutoff filtering, prior-week metrics, saved language,
+ISO year boundaries, DST cron offsets, runtime shutdown and additive migration preservation.
+Phase 4's acceptance gate passed before Phase 5 implementation began.
+
+## Phase 5 — Intelligence
+
+Verified on 2026-11-28 with 280 offline tests, Ruff lint/format checks and strict mypy.
+The Phase 4 gate passed before work on this phase. The complete suite uses mocked external
+APIs and temporary SQLite databases; no Telegram messages or production records were used.
+
+### Deterministic forecasts and confirmed exclusions
+
+`IntelligenceService` takes a consistent ledger/balance/closing snapshot under the same
+financial lock used by confirmations and automatic closing. Pure forecasting and insight
+functions have no transport or AI dependencies. They read confirmed records only and save
+neither goals nor projected transactions. Historical corrections are replayed before
+forecasting, so there is no stale cached savings balance or historical pace.
+
+Forecasts select the last three completed calendar months at or after the first eligible
+tracking month. As specified, tracking beginning after day one excludes that initial
+partial month; complete inactive months count as zero. Tracking dates are interpreted in
+Europe/Podgorica. One or two eligible months set `limited_history`; zero months with an
+unfunded target return `insufficient_history`. Current-month activity changes balances but
+does not enter the historical pace. Current accumulated savings alone fund the target;
+available everyday money is never projected toward it. Savings covering the target return
+`affordable_now` even without eligible history or positive pace.
+
+Monthly adjusted savings equal confirmed income minus actual expenses plus explicitly
+excluded expenses. A remaining gap with nonpositive pace returns `nonpositive_pace` and
+no date. Positive pace produces a Decimal duration and an exact integer ceiling for future
+monthly closings, avoiding an extra closing caused by rounded repeating decimals. The next
+closing is next month's first day, including when today's closing has already happened.
+Estimates beyond Python's supported calendar return a null date plus `date_out_of_range`.
+Every result states the historical-pace assumption and lack of guarantee.
+
+Existing versioned inline toggles remain the sole way to select exclusion: strictly above
+15000 cents, default off, cleared when revised to 15000 or below. The Phase 5 integration
+test confirms a €600 exclusion through mocked Telegram, proves pending selections do not
+affect forecasts, and verifies the committed expense remains in actual balances/reports.
+
+### Comparisons, observations and AI tools
+
+Strict input contracts validate ascending date ranges, positive integer purchase prices
+and unknown fields. `compare_periods` returns both periods' confirmed totals, category
+differences, absolute and percentage changes, and tracking coverage. Percentages are null
+for a zero baseline; negative baselines follow the specified difference/baseline formula.
+Period lengths are identified, allowing natural-language answers to label unequal spans.
+
+Insights are typed numerical facts with periods and supporting metrics: largest expense
+(stable ID and tie count), category leaders (all ties and shares), changed category totals,
+changed actual net savings, and highest-spending completed months. Comparisons require
+both ranges to be tracked through their end and either equal day counts or equal counts
+of whole calendar months. This permits October/November while suppressing unsupported
+partial, future, unequal and pre-tracking comparisons. Highest-month observations require
+at least two fully tracked completed months and retain ties; current/partial months are
+excluded. Empty records produce no fabricated patterns or anomaly thresholds.
+
+The three read-only native Mistral tools now complete the specified ten-tool registry:
+`compare_periods`, `estimate_purchase_affordability`, and `get_spending_insights`.
+Results include EUR units, structured periods and precise Decimal values serialized as
+strings. Successful calls register request-local evidence; none creates a pending mutation.
+The prompt explains limited history, savings-only forecasts, partial coverage, equivalent
+elapsed comparisons and supported observations. Help text reflects available features.
+
+Weekly/monthly templates include supported category and net savings changes without AI.
+Normal weekly insight inputs use the same confirmation cutoffs as report totals and prior
+week comparisons; recovered reports use current known records and retain their label.
+Largest expense/category facts already in the report are not repeated as observations.
+
+### Acceptance evidence
+
+Tests cover the specification's €600/€150/€250 example (1.8 months, two future closings),
+one/two-month fallback, initial partial tracking, empty months, the three-month window,
+current available-money exclusion, funded targets without history, nonpositive pace,
+forecast exclusions versus actual reports, integer ceilings and year/calendar bounds.
+They verify exact zero/negative baseline changes, category/expense/month ties, insufficient
+coverage suppression, native SDK read evidence without financial mutations, historical
+correction replay, and scheduled observation totals/cutoffs. An additional concurrent
+closing/confirmation test proves boundary effects refresh the pending confirmation and
+financial replay remains idempotent. Together with prior threshold/button tests, these
+cover AT-14–18 and AT-36 and the Phase 5 confirmed-record grounding criterion. Phase 4
+also covers AT-10/11, AT-19/20, the job portion of AT-22, AT-24 and AT-29.
+
+## Phase 6 — Production delivery implementation
+
+The user authorized this phase and supplied a VPS workflow example on 2026-11-28.
+Implementation follows that example's GHCR/SSH/rsync/protected-environment approach.
+The explicit request to provision runtime secrets through GitHub's `production`
+environment overrides the earlier VPS-only secret-provisioning default; the technical
+specification now records that change. No financial business rules changed.
+
+### Implementation plan and decisions
+
+1. Package locked runtime dependencies and the application in a non-root image, with
+   a persistent writable data mount, read-only root and meaningful local health probe.
+2. Make the deploy script serialize server work, validate/pull before stopping the old
+   poller, migrate the same persistent SQLite volume, and verify replacement health.
+3. Add conservative rollback with no database downgrade: old code must explicitly
+   recognize the data contract, current schema and stored payloads before restarting.
+4. Gate image build/smoke/publish/deploy on the same commit's CI quality job; use exact
+   SHA plus registry digest and strict SSH, with production secrets only in deployment.
+5. Test failure paths, secret handling and runtime lifecycle, document VPS/environment
+   setup, then leave actual container/VPS acceptance pending until those checks run.
+
+Docker uses digest-pinned Python 3.12.12 and uv 0.9.13 images and the existing lockfile.
+Runtime UID/GID 10001 owns `/data`; Compose fixes `finance-assistant-data` independently
+of release directory or project location. No public port, additional service, backup,
+financial adjustment or volume deletion was added. The build context is allowlisted to
+runtime sources/metadata and excludes credentials and financial files. The image smoke
+test mounts synthetic test code read-only at execution time rather than packaging tests.
+
+Readiness is registered with aiogram's startup observer after recovery/scheduler/command
+initialization. A separate event-loop task atomically updates a local marker every ten
+seconds; probes reject an unready, missing, invalid or older-than-45-second marker.
+Shutdown removes readiness and cancels/awaits the heartbeat before other clients close.
+Mistral availability is deliberately absent from the probe, preserving deterministic
+operation during AI outages. Production uses a temporary filesystem for the marker.
+
+Each deployment uploads a protected `SHA-run-attempt` bundle under
+`/srv/apps/personal-finance-assistant/releases`. A server `flock` covers login, preflight,
+stop, migration, start, bounded health polling and rollback. `current.release` is replaced
+atomically only after successful health. Rollback uses the previous bundle's exact Compose
+and environment; it must stop the replacement first and pass the old image's read-only
+schema/payload/data-contract check. A failed rollback is stopped; the workflow still fails
+after a successful rollback. There is no destructive migration/downgrade/restore mechanism.
+
+The existing CI job calls a reusable deployment workflow only after tests pass for a push
+to main. The build job checks out that same SHA, builds a Linux amd64 image, runs its
+network-disabled container smoke test, then publishes that exact image. Production deploy
+uses its digest-qualified SHA tag. GitHub and VPS locks serialize deployments. The pipeline
+uses pinned Actions, scoped permissions, strict known-host validation and ephemeral GHCR
+credentials; it never synchronizes with deletion enabled. Temporary secret files are
+removed on the runner, while protected release environments remain on the VPS for rollback.
+The reference workflow moved outside `.github/workflows` to avoid deploying the other app.
+
+The VPS helper from the example was not supplied, so the repository owns the complete
+script instead of assuming that helper handles migrations or supports this application.
+The [deployment guide](DEPLOYMENT.md) documents exact secrets, optional compatible variable
+names, Compose 2.30+ raw environment behavior, amd64 target and one-time VPS permissions.
+
+### Verification and remaining acceptance
+
+Local automated coverage includes real SQLite compatibility/payload rejection, unchanged
+financial records during preflight, runtime readiness/failure/shutdown, malformed/stale
+markers, and raw secret preservation without shell or Compose interpolation. Tests execute
+the actual Bash deploy/upload scripts with mocked Docker/SSH/rsync to cover lock, pull,
+configuration, migration, startup, health and rollback failures, immutable-reference
+rejection, protected upload cleanup, first-deployment refusal of unmanaged containers,
+and release-record ordering. No production data or live Telegram/Mistral APIs are used.
+
+Local full-suite result: **314 tests passed**, plus locked offline dependency sync,
+Ruff lint/format, strict mypy (54 application files), Bash syntax, ShellCheck 0.11.0,
+Actionlint 1.7.7 and Docker Compose 2.30.3 configuration validation.
+
+Docker Engine is not installed in this workspace. The committed CI image smoke check
+therefore still needs to run: it tests non-root execution, real image migrations,
+financial/pending/chat preservation across replacement, readiness with networking disabled,
+and graceful SIGTERM exit. No GitHub push, hosted CI run, GHCR publication or VPS deployment
+has been performed. Phase 6 is **implemented with production acceptance pending**; do not
+mark AT-23/AT-37 complete until the image smoke test and healthy VPS deployment pass.

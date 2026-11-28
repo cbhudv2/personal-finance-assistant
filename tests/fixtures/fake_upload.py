@@ -1,0 +1,24 @@
+"""Fake SSH/rsync, asserting secret files without exposing their contents."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+command, *arguments = sys.argv[1:]
+with Path(os.environ["UPLOAD_CALLS"]).open("a", encoding="utf-8") as output:
+    output.write(json.dumps({"command": command, "arguments": arguments}) + "\n")
+if command == "rsync":
+    assert "--delete" not in arguments
+    bundle = Path(arguments[-2])
+    assert (bundle / "docker-compose.yml").exists() and (bundle / "deploy.sh").exists()
+    values = dict(line.split("=", 1) for line in (bundle / ".env").read_text().splitlines())
+    assert values["MISTRAL_API_KEY"] == os.environ["MISTRAL_API_KEY"]
+    if os.environ.get("UPLOAD_SCENARIO") == "rsync_failure":
+        raise SystemExit(1)
+if command == "ssh":
+    assert "StrictHostKeyChecking=yes" in arguments and "IdentitiesOnly=yes" in arguments
+    if arguments[-1].startswith("bash "):
+        assert sys.stdin.read() == os.environ["GHCR_TOKEN"]
+        if os.environ.get("UPLOAD_SCENARIO") == "deployment_failure":
+            raise SystemExit(1)

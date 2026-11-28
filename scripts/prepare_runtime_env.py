@@ -1,0 +1,36 @@
+"""Write raw Compose environment values without logging or interpolating secrets."""
+
+import os
+import sys
+from pathlib import Path
+
+
+def write_environment(path: Path, source: dict[str, str]) -> None:
+    values = {
+        key: source.get(key, "")
+        for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "MISTRAL_API_KEY")
+    }
+    if any(not value.strip() for value in values.values()):
+        raise ValueError("Required runtime secret is missing")
+    values.update(
+        {
+            "MISTRAL_MODEL": source.get("MISTRAL_MODEL") or "zai-glm-5-3-flash",
+            "APP_ENV": "production",
+            "DATABASE_URL": "sqlite+aiosqlite:////data/finance.db",
+            "TIMEZONE": "Europe/Podgorica",
+            "LOG_LEVEL": "INFO",
+        }
+    )
+    if any("\n" in value or "\r" in value or "\x00" in value for value in values.values()):
+        raise ValueError("Runtime settings must be single-line values")
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
+        output.write("".join(f"{key}={value}\n" for key, value in values.items()))
+
+
+if __name__ == "__main__":
+    try:
+        write_environment(Path(sys.argv[1]), dict(os.environ))
+    except (OSError, ValueError, IndexError):
+        print("Runtime environment preparation failed; check required secrets.", file=sys.stderr)
+        raise SystemExit(1) from None
