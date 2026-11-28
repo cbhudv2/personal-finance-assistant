@@ -16,6 +16,8 @@ def write_environment(path: Path, source: dict[str, str]) -> None:
     values.update(
         {
             "MISTRAL_MODEL": source.get("MISTRAL_MODEL") or "zai-glm-5-3-flash",
+            "MISTRAL_REASONING_EFFORT": "high",
+            "MISTRAL_TEMPERATURE": "0.6",
             "APP_ENV": "production",
             "DATABASE_URL": "sqlite+aiosqlite:////data/finance.db",
             "TIMEZONE": "Europe/Podgorica",

@@ -59,7 +59,8 @@ async def verify_function_calling(client: Mistral, settings: MistralSettings) ->
             tools=[tool],
             tool_choice="auto",
             max_tokens=2048,
-            reasoning_effort="low",
+            reasoning_effort=settings.mistral_reasoning_effort,
+            temperature=settings.mistral_temperature,
             retries=None,
         )
         if not response.choices:
@@ -96,7 +97,8 @@ async def verify_function_calling(client: Mistral, settings: MistralSettings) ->
             tools=[tool],
             tool_choice="none",
             max_tokens=2048,
-            reasoning_effort="low",
+            reasoning_effort=settings.mistral_reasoning_effort,
+            temperature=settings.mistral_temperature,
             retries=None,
         )
         final_message = final.choices[0].message if final.choices else None

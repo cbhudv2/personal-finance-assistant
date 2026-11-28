@@ -9,6 +9,17 @@ from app.domain.exceptions import FinanceError
 class AIUnavailableError(FinanceError):
     code = "ai_unavailable"
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider_status: int | None = None,
+        provider_error_class: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.provider_status = provider_status
+        self.provider_error_class = provider_error_class
+
 
 class AIProtocolError(AIUnavailableError):
     pass

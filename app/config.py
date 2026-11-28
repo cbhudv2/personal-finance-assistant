@@ -19,6 +19,8 @@ class MistralSettings(BaseSettings):
 
     mistral_api_key: SecretStr = Field(min_length=1)
     mistral_model: str = Field(default="zai-glm-5-3-flash", min_length=1)
+    mistral_reasoning_effort: Literal["low", "high"] = "high"
+    mistral_temperature: float = Field(default=0.6, ge=0, allow_inf_nan=False)
     ai_request_timeout_seconds: float = Field(default=30, gt=0, allow_inf_nan=False)
     ai_max_tool_rounds: int = Field(default=5, ge=1, le=5)
     ai_max_retries: int = Field(default=2, ge=0, le=2)

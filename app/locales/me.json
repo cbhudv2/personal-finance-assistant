@@ -5,6 +5,7 @@
   "editing": "Ova operacija je izabrana za uređivanje. Uređivanje tekstom još nije dostupno. Trenutni predlog možete potvrditi ili otkazati njegovim dugmadima.",
   "editing_live": "Opišite željene izmjene ovog predloga. Prikazaću novu potvrdu prije čuvanja.",
   "daily_reminder": "Hej, da li ste danas potrošili novac?",
+  "ai_provider_failure": "Zahtjev Mistralu nije uspio (HTTP {status}). Za 401/403 provjerite API ključ i pristup nalogu; za 429 provjerite kvotu ili pokušajte kasnije. Vaši finansijski podaci su bezbjedni. Komande i postojeća dugmad za potvrdu i dalje rade.",
   "insights_heading": "Zapažanja o potrošnji",
   "category_change_observation": "{category}: {previous} → {current}; promjena {delta} ({percent}) u odnosu na {start}–{end}.",
   "savings_change_observation": "Neto ušteda: {previous} → {current}; promjena {delta} u odnosu na {start}–{end}.",

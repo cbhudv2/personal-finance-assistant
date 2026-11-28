@@ -31,6 +31,9 @@ def test_defaults_and_timezone():
     assert result.pending_operation_ttl_hours == 24
     assert result.forecast_exclusion_threshold_cents == 15000
     assert result.ai_max_tool_rounds == 5
+    assert result.mistral_model == "zai-glm-5-3-flash"
+    assert result.mistral_reasoning_effort == "high"
+    assert result.mistral_temperature == 0.6
 
 
 @pytest.mark.parametrize(
@@ -45,6 +48,9 @@ def test_defaults_and_timezone():
         {"ai_max_tool_rounds": 6},
         {"ai_max_retries": -1},
         {"pending_operation_ttl_hours": 48},
+        {"mistral_reasoning_effort": "none"},
+        {"mistral_temperature": -0.1},
+        {"mistral_temperature": float("inf")},
     ],
 )
 def test_invalid_configuration(overrides):

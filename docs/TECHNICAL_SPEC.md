@@ -258,6 +258,8 @@ Use asynchronous database access, a process-level financial write lock and trans
 
 Use the official Mistral SDK and native function calls. No AI-generated SQL, arbitrary execution or direct database access. Model configuration is replaceable without code changes.
 
+User configuration update (2026-11-28): use `zai-glm-5-3-flash` with `reasoning_effort="high"` and `temperature=0.6`. Preserve thinking chunks in active-request assistant turns and extract only final text for reply validation. One bounded tools-disabled formatting repair may correct missing/invalid read-tool evidence IDs; the final grounding checks and financial confirmation requirements remain enforced.
+
 Each request includes system prompt, current local date/time, timezone, currency, last 15 preceding conversational messages, current message, active edit reference if applicable, and approved tool schemas. Financial context is retrieved on demand, not by sending the entire database.
 
 ```mermaid
@@ -536,6 +538,8 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 MISTRAL_API_KEY=
 MISTRAL_MODEL=zai-glm-5-3-flash
+MISTRAL_REASONING_EFFORT=high
+MISTRAL_TEMPERATURE=0.6
 AI_REQUEST_TIMEOUT_SECONDS=30
 AI_MAX_TOOL_ROUNDS=5
 AI_MAX_RETRIES=2

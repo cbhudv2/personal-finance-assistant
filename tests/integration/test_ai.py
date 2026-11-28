@@ -44,6 +44,9 @@ async def test_natural_salary_is_only_prepared_then_confirmed_in_telegram(financ
             await client.click(operations[0])
             assert (await financial.reconstruct()).balances == Balances(80000, 0)
             assert len(script.requests) == 2
+            assert all(request["model"] == "zai-glm-5-3-flash" for request in script.requests)
+            assert all(request["reasoning_effort"] == "high" for request in script.requests)
+            assert all(request["temperature"] == 0.6 for request in script.requests)
     finally:
         await client.bot.session.close()
 
@@ -247,6 +250,28 @@ async def test_tool_transcript_stays_in_request_and_answer_requires_evidence(fin
     assert json.loads(transcript[-1]["content"])["available_balance_cents"] == 80000
 
 
+@pytest.mark.parametrize("evidence", [(), ("get_balance",), ("wrong-id",)])
+async def test_valid_json_with_missing_or_wrong_evidence_gets_one_bounded_repair(
+    financial, evidence
+):
+    await record(financial, income(80000))
+    async with agent_for(
+        financial,
+        [
+            calls(tool("get_balance", {}, "balance01")),
+            final("answer", "Available 800 euros.", evidence=evidence),
+            final("answer", "Available 800 euros.", evidence=("balance01",)),
+        ],
+    ) as (agent, script):
+        result = await agent.respond(1, 1001, "How much money is available?")
+    assert result.operation_id is None and result.reply == "Available 800 euros."
+    assert len(script.requests) == 3
+    repair = script.requests[-1]
+    assert repair["tool_choice"] == "none"
+    assert '"balance01"' in repair["messages"][-1]["content"]
+    assert (await financial.reconstruct()).balances == Balances(80000, 0)
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -303,6 +328,31 @@ async def test_transient_retry_does_not_repeat_staged_mutations(financial):
         result = await agent.respond(1, 1001, "Salary 800")
     assert len(script.requests) == 3
     assert len((await financial.get_operation(result.operation_id)).payload.changes) == 1
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429, 503])
+async def test_provider_failure_logs_status_without_messages_keys_or_payloads(
+    financial, caplog, status
+):
+    import logging
+
+    from app.logging_config import MetadataFormatter
+
+    async with agent_for(financial, [status, status, status]) as (agent, script):
+        with caplog.at_level(logging.WARNING, logger="app.ai.agent"):
+            with pytest.raises(AIUnavailableError) as caught:
+                await agent.respond(1, 1001, "Private financial message never for logs")
+    assert caught.value.provider_status == status
+    assert len(script.requests) == (3 if status in {429, 503} else 1)
+    failures = [record for record in caplog.records if record.msg == "ai_request_failed"]
+    output = json.loads(MetadataFormatter().format(failures[-1]))
+    assert output["status"] == status
+    assert output["error_class"] != "AIUnavailableError"
+    assert "Private financial message" not in json.dumps(output)
+    assert "synthetic-api-key" not in json.dumps(output)
+    assert "Synthetic API error" not in json.dumps(output)
+    async with financial.unit_of_work() as repo:
+        assert not await repo.operations() and not await repo.transactions()
 
 
 async def test_pending_natural_revision_keeps_expiry_and_receipt(financial):

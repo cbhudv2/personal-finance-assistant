@@ -45,31 +45,36 @@ class FinanceAgent:
         evidence: set[str],
     ) -> FinalReply:
         try:
-            return FinalReply.model_validate_json(self._text(assistant))
+            reply = FinalReply.model_validate_json(self._text(assistant))
         except ValidationError:
-            # Keep native-tool turns in normal chat mode. Some providers otherwise
-            # emit a JSON proposal instead of invoking a native function. Convert a
-            # non-conforming final reply in one separate, tools-disabled JSON turn.
-            messages.append(assistant)
-            messages.append(
-                SystemMessage(
-                    content=(
-                        "Convert your previous final reply into ONLY the following JSON schema. "
-                        "Do not add proposals or change the user's intent. A request for missing "
-                        "information is clarification, not proposal. Financial answers require "
-                        "evidence from these successful current read-tool IDs: "
-                        + json.dumps(sorted(evidence))
-                        + ". Language must be a language code, e.g. en or sr. Schema: "
-                        + json.dumps(FinalReply.model_json_schema())
-                    )
+            reply = None
+        if reply is not None and (
+            reply.answer_kind != "answer" or reply.evidence and set(reply.evidence) <= evidence
+        ):
+            return reply
+        # One tools-disabled repair handles malformed JSON and incorrect/missing
+        # evidence references. The caller still enforces grounding after repair.
+        messages.append(assistant)
+        messages.append(
+            SystemMessage(
+                content=(
+                    "Convert your previous final reply into ONLY the following JSON schema. "
+                    "Do not add proposals or change the user's intent. A request for missing "
+                    "information is clarification, not proposal. Financial answers require "
+                    "evidence containing the actual native call IDs, never function names. "
+                    "Use only these successful current read-tool IDs: "
+                    + json.dumps(sorted(evidence))
+                    + ". Do not invent financial facts. With no read evidence, use clarification "
+                    "to request missing information, or help for nonfinancial guidance/greetings. "
+                    "Language must be a language code, e.g. en or sr. Schema: "
+                    + json.dumps(FinalReply.model_json_schema())
                 )
             )
-            formatted = await self._complete(messages, retries, final_only=True)
-            if formatted.tool_calls:
-                raise AIProtocolError(
-                    "Unexpected tool calls in the final formatting turn."
-                ) from None
-            return FinalReply.model_validate_json(self._text(formatted))
+        )
+        formatted = await self._complete(messages, retries, final_only=True)
+        if formatted.tool_calls:
+            raise AIProtocolError("Unexpected tool calls in the final formatting turn.") from None
+        return FinalReply.model_validate_json(self._text(formatted))
 
     async def _complete(
         self, messages: list[ChatCompletionRequestMessage], retries: list[int], *, final_only: bool
@@ -87,7 +92,13 @@ class FinanceAgent:
                     504,
                 }
                 if not transient or retries[0] >= self.client.settings.ai_max_retries:
-                    raise AIUnavailableError("The language service is unavailable.") from None
+                    raise AIUnavailableError(
+                        "The language service is unavailable.",
+                        provider_status=error.status_code
+                        if isinstance(error, MistralError)
+                        else None,
+                        provider_error_class=type(error).__name__,
+                    ) from None
                 retries[0] += 1
                 await asyncio.sleep(0.1 * retries[0])
 
@@ -103,7 +114,12 @@ class FinanceAgent:
             logger.warning("ai_request_failed", extra={"error_class": "ValidationError"})
             raise AIProtocolError("The language service returned an invalid reply.") from None
         except Exception as error:
-            logger.warning("ai_request_failed", extra={"error_class": type(error).__name__})
+            metadata: dict[str, str | int] = {"error_class": type(error).__name__}
+            if isinstance(error, AIUnavailableError):
+                metadata["error_class"] = error.provider_error_class or type(error).__name__
+                if error.provider_status is not None:
+                    metadata["status"] = error.provider_status
+            logger.warning("ai_request_failed", extra=metadata)
             raise
         finally:
             logger.info(

@@ -27,7 +27,7 @@ from app.domain.exceptions import FinanceError
 from app.services.confirmations import ConfirmationService
 from app.services.contracts import PendingOperation
 from app.services.conversations import ConversationService
-from app.services.interpretation import MessageInterpreter
+from app.services.interpretation import AIUnavailableError, MessageInterpreter
 from app.services.reports import summarize
 
 logger = logging.getLogger(__name__)
@@ -260,7 +260,11 @@ class TelegramController:
         logger.error("telegram_request_failed", extra={"error_class": type(error).__name__})
         try:
             key = error.code if isinstance(error, FinanceError) else "request_failed"
-            await self.send(catalog(language).get(key, catalog(language)["request_failed"]))
+            text = catalog(language)
+            if isinstance(error, AIUnavailableError) and error.provider_status is not None:
+                await self.send(text["ai_provider_failure"].format(status=error.provider_status))
+            else:
+                await self.send(text.get(key, text["request_failed"]))
         except Exception as delivery_error:
             logger.error(
                 "telegram_delivery_failed", extra={"error_class": type(delivery_error).__name__}

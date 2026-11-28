@@ -42,7 +42,8 @@ class MistralClient:
             tool_choice="none" if final_only else "auto",
             parallel_tool_calls=False,
             response_format=ResponseFormat(type="json_object") if final_only else None,
-            reasoning_effort="low",
+            reasoning_effort=self.settings.mistral_reasoning_effort,
+            temperature=self.settings.mistral_temperature,
             max_tokens=8192,
             retries=None,
         )

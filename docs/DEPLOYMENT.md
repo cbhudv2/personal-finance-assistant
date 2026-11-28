@@ -32,6 +32,8 @@ Create the **production** environment in GitHub Settings → Environments and se
 | `MISTRAL_API_KEY` | Mistral API key |
 
 Optional: `VPS_PORT` (22 by default), `MISTRAL_MODEL` (`zai-glm-5-3-flash` by default).
+The generated environment explicitly sets `MISTRAL_REASONING_EFFORT=high` and
+`MISTRAL_TEMPERATURE=0.6`; no new GitHub secrets are required for these settings.
 The Wardrobe example's environment variables `VPS_HOST`/`VPS_USER` remain supported as
 fallbacks; `VPS_PORT` and `MISTRAL_MODEL` can also be variables. Secrets take precedence.
 `GITHUB_TOKEN` is supplied automatically for GHCR publication and package-read login.
@@ -140,6 +142,13 @@ docker exec finance-assistant python -m app.runtime_health
 
 Stop any local poller using the same bot token before deploying. Application logs exclude
 secrets and complete conversations; restrict access to both logs and `.env`.
+
+If natural-language requests fail, Telegram displays a safe HTTP status for provider
+errors. For HTTP 401/403, check the API key/account access; for HTTP 429, check quota or
+retry later. Logs retain the provider exception class/status without its body, API key
+or financial message. Timeouts/protocol failures retain the generic fallback. Model-output
+grounding failures get one tools-disabled formatting repair within the existing deadline;
+invalid repaired financial answers are still rejected.
 
 ## Verification
 

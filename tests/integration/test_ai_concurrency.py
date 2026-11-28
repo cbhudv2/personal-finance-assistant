@@ -51,6 +51,9 @@ async def test_permanent_ai_failure_is_not_retried_and_buttons_still_work(core):
             client.controller.interpreter = agent
             await client.message("Groceries 30", update_id=1)
             assert len(script.requests) == 1
+            sent = "\n".join(message.text or "" for message in client.session.messages.values())
+            assert "HTTP 401" in sent
+            assert "synthetic-api-key" not in sent and "Synthetic API error" not in sent
             await client.click(pending, update_id=2)
         assert (await service.reconstruct()).balances == Balances(1000, 0)
     finally:

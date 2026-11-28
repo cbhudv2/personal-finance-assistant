@@ -33,6 +33,9 @@ verification status. Automated tests mock HTTP and do not use your API credentia
 `uv run python -m app.main` now starts the Telegram long-polling runtime after validating
 configuration and checking the database migration revision. Natural-language messages
 call Mistral; commands and confirmation buttons bypass it.
+The default model is `zai-glm-5-3-flash`, with `MISTRAL_REASONING_EFFORT=high` and
+`MISTRAL_TEMPERATURE=0.6`. Deployment explicitly supplies these reasoning and temperature
+settings. The shared AI request deadline remains 30 seconds.
 
 ## Delivery status
 

@@ -578,3 +578,40 @@ Runtime health verification, startup migrations, locking and SQLite volume prote
 remain in place. The EXIT-handler annotation covers the older ShellCheck SC2317 false
 positive as well as SC2329 for local tooling. Workflow changes were checked with Actionlint
 and git diff checks; the unchanged application test suite was not rerun for this policy edit.
+
+### Natural-language runtime diagnosis and model settings
+
+The user requested a documentation check, high reasoning and temperature 0.6 after the
+deployed bot returned the generic AI-unavailable message. Mistral's official
+[model page](https://docs.mistral.ai/models/zai-glm-5-3-flash),
+[reasoning documentation](https://docs.mistral.ai/inference/conversations/reasoning) and
+[chat API](https://docs.mistral.ai/api/endpoint/chat) confirm the model ID and parameters.
+The model ID was already correct. Client and smoke requests now explicitly use high
+reasoning and 0.6 temperature, with validated settings and the same values in deployment
+environment generation. The 30-second overall deadline and financial invariants remain.
+
+A live synthetic probe reproduced AIProtocolError when a JSON financial answer omitted
+valid native read-call evidence IDs. Previously only malformed JSON got a formatting
+repair; well-formed but incorrectly grounded JSON immediately failed. The single bounded,
+tools-disabled repair now also handles invalid/missing evidence references. Financial
+answers must still pass the original evidence guard afterward, and neither repair nor
+the model can commit financial mutations. Prompts distinguish current-message mutation
+requests from old pending proposals and use help for greetings/nonfinancial explanations.
+
+Provider failures now retain the original safe exception class and HTTP status in metadata
+logs instead of masking every API failure as AIUnavailableError. Telegram shows a fixed
+localized HTTP-status message, allowing diagnosis without VPS shell access. No SDK bodies,
+keys, model payloads or financial conversation text are logged or displayed as diagnostics.
+The earlier VPS failure cannot be proven from local checks without VPS error metadata.
+
+Live verification used only the ignored local API key and temporary synthetic SQLite,
+with mocked Telegram and no production records/messages: the EUR expense verifier passed;
+then greetings, salary preparation, balance Q&A and affordability Q&A all passed through
+the full conversational path. Queries created no extra pending mutations, and confirmed
+balances remained unchanged. Local mocked regressions cover evidence repair/rejection,
+HTTP 400/401/403/429/503 metadata, retry bounds, parameter forwarding and secret redaction.
+Hosted quality/test steps remain disabled as requested.
+
+Final local verification: **329 tests passed**, Ruff lint/format and strict Linux-target
+mypy passed, and the deployment workflow still validates with Actionlint. No production
+deployment or production-key verification was performed by these checks.

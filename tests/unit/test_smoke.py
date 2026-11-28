@@ -67,6 +67,8 @@ async def test_native_round_trip_uses_sdk_and_links_tool_result():
     requests = await exercise()
     assert len(requests) == 2
     assert requests[0]["model"] == "zai-glm-5-3-flash"
+    assert all(request["reasoning_effort"] == "high" for request in requests)
+    assert all(request["temperature"] == 0.6 for request in requests)
     assert requests[0]["tools"][0]["function"]["parameters"]["additionalProperties"] is False
     tool_message = requests[1]["messages"][-1]
     assert tool_message["tool_call_id"] == "call12345"

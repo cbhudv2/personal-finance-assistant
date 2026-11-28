@@ -17,6 +17,8 @@ def test_secret_values_are_preserved_without_shell_or_compose_interpolation(tmp_
     raw = dict(line.split("=", 1) for line in path.read_text().splitlines())
     assert all(raw[key] == value for key, value in settings().items())
     assert raw["DATABASE_URL"] == "sqlite+aiosqlite:////data/finance.db"
+    assert raw["MISTRAL_REASONING_EFFORT"] == "high"
+    assert raw["MISTRAL_TEMPERATURE"] == "0.6"
     assert not capsys.readouterr().out
     with pytest.raises(FileExistsError):
         write_environment(path, settings())
