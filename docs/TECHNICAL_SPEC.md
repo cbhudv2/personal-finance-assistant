@@ -404,6 +404,8 @@ Authenticate every update, including callbacks: private chat ID must match `TELE
 
 Commands bypass AI. All except /start have natural language equivalents. No /export.
 
+Render AI reply Markdown into Telegram text/entities at the bot boundary: headings become bold text, supported inline styles/lists/code become native presentation, and long replies split with valid UTF-16 entity offsets. Raw HTML is literal text. Deterministic financial confirmations keep descriptions literal and preserve their versioned keyboards; formatting does not change amounts, dates, categories or financial state.
+
 ### Confirmation workflow
 
 1. Extract amount, type, description, category and effective date. Ask only for missing essential details; infer category and date.

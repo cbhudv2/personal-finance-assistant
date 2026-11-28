@@ -615,3 +615,31 @@ Hosted quality/test steps remain disabled as requested.
 Final local verification: **329 tests passed**, Ruff lint/format and strict Linux-target
 mypy passed, and the deployment workflow still validates with Actionlint. No production
 deployment or production-key verification was performed by these checks.
+
+### Telegram reply formatting
+
+AI replies previously passed Markdown directly to `send_message(parse_mode=None)`, so
+Telegram displayed `**` and `##` literally. The bot boundary now parses only AI reply
+text with locked `markdown-it-py` and emits plain visible text plus explicit Telegram
+MessageEntity objects. Headings render bold; strong/emphasis/strikethrough, ordered and
+unordered lists, inline/fenced code and HTTP(S) links are supported. Raw HTML is disabled
+and remains literal text; malformed Markdown degrades to readable literal text.
+
+The implementation follows [Telegram entities](https://core.telegram.org/api/entities):
+offsets/lengths count UTF-16 units, long replies clip entities per message, and entity
+spans omit trailing whitespace without removing visible content. Surrounding styles and
+links are split around code spans to avoid invalid Telegram nesting. Duplicate styles
+are removed. Unsupported/malformed link destinations never become active text links.
+
+Only the natural-language reply path enables this renderer. Commands, scheduled reports,
+confirmation descriptions and edit keyboards keep their existing literal text behavior.
+Conversation history stores the visible sent text. No financial calculations, persistence
+schema, confirmation authorization or CI workflow policy changed.
+
+Mocked tests verify native formatting, emoji/diacritic offsets, long styled/code chunks,
+literal HTML and invalid links, Markdown amounts, visible history, and unchanged financial
+confirmation text/buttons. No live Telegram messages or financial records were used.
+
+Verification: **344 tests passed**, Ruff lint/format and strict Linux-target mypy passed;
+the updated dependency lock also synced successfully offline. Deployment remains pending
+the next pushed commit; hosted quality gates remain disabled.

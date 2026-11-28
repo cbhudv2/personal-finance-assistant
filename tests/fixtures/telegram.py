@@ -48,6 +48,7 @@ class TelegramSession(BaseSession):
                 chat=Chat(id=method.chat_id, type="private"),
                 from_user=User(id=BOT_ID, is_bot=True, first_name="Bot"),
                 text=method.text,
+                entities=method.entities,
                 reply_markup=method.reply_markup,
             )
             self.messages[message_id] = message

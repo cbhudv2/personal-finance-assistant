@@ -46,6 +46,8 @@ private-chat authorization, direct commands, inline confirmations, pending revis
 cancellation, expiry, conversation persistence and startup/shutdown wiring. Phase 3 adds
 native Mistral function calling, strict tool schemas, the last 15 preceding messages,
 natural-language creation/editing/deletion and grounded ledger queries.
+AI replies render Markdown headings, emphasis, lists and code using native Telegram
+formatting, including valid formatting across long-message splits.
 Phase 4 adds local-time scheduling, automatic closing notifications, weekly/monthly
 reports, conditional daily reminders and durable restart recovery. Phase 5 adds
 savings-only purchase forecasts, period comparisons and numerical spending observations.

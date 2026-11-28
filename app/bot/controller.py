@@ -22,6 +22,7 @@ from app.bot.formatters import (
     summary_text,
 )
 from app.bot.keyboards import confirmation_keyboard, parse_action
+from app.bot.rich_text import FormattedPart, format_reply
 from app.domain.enums import OperationStatus
 from app.domain.exceptions import FinanceError
 from app.services.confirmations import ConfirmationService
@@ -49,11 +50,18 @@ class TelegramController:
         self.interpreter = interpreter
         self.natural_lock = asyncio.Lock()
 
-    async def send(self, content: str) -> list[Message]:
+    async def send(self, content: str, *, formatted: bool = False) -> list[Message]:
         messages = []
-        for part in split_text(content, units=4000):
-            message = await self.bot.send_message(self.chat_id, part, parse_mode=None)
-            await self.conversations.assistant(part, message.message_id)
+        parts = (
+            format_reply(content)
+            if formatted
+            else [FormattedPart(part, []) for part in split_text(content, units=4000)]
+        )
+        for part in parts:
+            message = await self.bot.send_message(
+                self.chat_id, part.text, entities=part.entities or None, parse_mode=None
+            )
+            await self.conversations.assistant(part.text, message.message_id)
             messages.append(message)
         return messages
 
@@ -252,7 +260,7 @@ class TelegramController:
                     if not result.duplicate or operation.presented_version != operation.version:
                         await self.publish_pending(result.operation_id)
                 elif result.reply:
-                    await self.send(result.reply)
+                    await self.send(result.reply, formatted=True)
             except Exception as error:
                 await self._failure(error, await self.conversations.language())
 
