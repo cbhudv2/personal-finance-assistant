@@ -17,4 +17,4 @@ COPY alembic.ini ./
 USER 10001:10001
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=3 \
     CMD ["python", "-m", "app.runtime_health"]
-CMD ["python", "-m", "app.main"]
+CMD ["python", "-m", "app.entrypoint"]

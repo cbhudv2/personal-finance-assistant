@@ -1,3 +1,5 @@
+name: finance-assistant
+
 services:
   finance-assistant:
     image: ${APP_IMAGE:?APP_IMAGE must name an immutable release}

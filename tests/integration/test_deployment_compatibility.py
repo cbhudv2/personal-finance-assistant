@@ -23,6 +23,12 @@ async def test_schema_change_blocks_automatic_rollback(core, database_url):
     assert not await asyncio.to_thread(compatible, DATA_CONTRACT, database_url)
 
 
+async def test_stored_data_contract_blocks_rollback_with_same_schema(core, database_url):
+    async with core[0].transaction() as repo:
+        await repo.set_setting("deployment_data_contract", "finance-v999")
+    assert not await asyncio.to_thread(compatible, DATA_CONTRACT, database_url)
+
+
 async def test_unreadable_future_payload_blocks_rollback(core, database_url):
     import pytest
     from pydantic import ValidationError

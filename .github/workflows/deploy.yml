@@ -60,7 +60,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Upload protected configuration and deploy in one SSH session
+      - name: Deploy through the existing rootless VPS helper
         env:
           IMAGE_REF: ${{ needs.build.outputs.image }}
           VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}

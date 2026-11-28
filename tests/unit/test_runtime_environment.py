@@ -31,3 +31,26 @@ def test_missing_or_multiline_secrets_fail_before_writing(tmp_path, value):
     with pytest.raises(ValueError):
         write_environment(path, source)
     assert not path.exists()
+
+
+def test_helper_environment_contains_sha_and_digest_pinned_image(tmp_path):
+    sha = "b" * 40
+    image = "ghcr.io/cbhudv2/personal-finance-assistant:" + sha + "@sha256:" + "7" * 64
+    path = tmp_path / ".env"
+    write_environment(path, {**settings(), "GITHUB_SHA": sha, "IMAGE_REF": image})
+    values = dict(line.split("=", 1) for line in path.read_text().splitlines())
+    assert values["APP_IMAGE"] == image and values["IMAGE_TAG"] == sha
+
+
+def test_helper_environment_rejects_image_from_different_commit(tmp_path):
+    path = tmp_path / ".env"
+    with pytest.raises(ValueError):
+        write_environment(
+            path,
+            {
+                **settings(),
+                "GITHUB_SHA": "a" * 40,
+                "IMAGE_REF": "ghcr.io/cbhudv2/personal-finance-assistant:latest",
+            },
+        )
+    assert not path.exists()

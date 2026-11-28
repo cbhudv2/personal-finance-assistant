@@ -10,7 +10,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import select
 
-from app import main
+from app import entrypoint, main
 from app.config import Settings
 from app.database.connection import Database
 from app.database.models import ChatMessageRow
@@ -63,7 +63,7 @@ async def execute(mode):
             TelegramSession.make_request = mocked_request
             main.Bot = lambda *args, **kwargs: client.bot
             main.AiohttpSession = lambda **kwargs: client.session
-            await main.run(
+            await entrypoint.run(
                 Settings(
                     _env_file=None,
                     mistral_api_key="synthetic",

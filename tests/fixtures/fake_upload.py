@@ -11,9 +11,12 @@ with Path(os.environ["UPLOAD_CALLS"]).open("a", encoding="utf-8") as output:
 if command == "rsync":
     assert "--delete" not in arguments
     bundle = Path(arguments[-2])
-    assert (bundle / "docker-compose.yml").exists() and (bundle / "deploy.sh").exists()
+    assert (bundle / "compose.yaml").exists() and (bundle / "deploy.sh").exists()
     values = dict(line.split("=", 1) for line in (bundle / ".env").read_text().splitlines())
     assert values["MISTRAL_API_KEY"] == os.environ["MISTRAL_API_KEY"]
+    assert values["APP_IMAGE"] == os.environ["IMAGE_REF"]
+    assert values["IMAGE_TAG"] == os.environ["GITHUB_SHA"]
+    assert arguments[-1].endswith("/srv/apps/personal-finance-assistant/")
     if os.environ.get("UPLOAD_SCENARIO") == "rsync_failure":
         raise SystemExit(1)
 if command == "ssh":

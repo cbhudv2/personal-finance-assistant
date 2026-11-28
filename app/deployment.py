@@ -30,6 +30,11 @@ def compatible(contract: str, database_url: str) -> bool:
         heads = {row[0] for row in connection.execute("SELECT version_num FROM alembic_version")}
         if heads != migration_heads():
             return False
+        stored_contract = connection.execute(
+            "SELECT value FROM app_settings WHERE key='deployment_data_contract'"
+        ).fetchone()
+        if stored_contract and stored_contract[0] != DATA_CONTRACT:
+            return False
         for payload, preview in connection.execute(
             "SELECT payload_json, funding_preview_json FROM pending_operations"
         ):

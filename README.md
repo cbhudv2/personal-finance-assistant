@@ -54,6 +54,8 @@ Phase 6 deployment code is implemented: a non-root Docker image, persistent SQLi
 Compose volume and a tested-commit GitHub Actions → GHCR → VPS pipeline. Container/VPS
 acceptance awaits the first successful CI deployment; no production deployment has been performed.
 See [deployment setup, required secrets and operations](docs/DEPLOYMENT.md).
+Deployment uses the existing Wardrobe rootless VPS helper with app name
+`personal-finance-assistant`; container startup applies migrations before polling.
 
 ## Development database
 

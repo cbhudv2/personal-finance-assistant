@@ -633,19 +633,19 @@ concurrency:
 | VPS_SSH_PRIVATE_KEY | Dedicated SSH key |
 | VPS_KNOWN_HOSTS | Trusted server host key |
 
-Per the user's deployment override, keep Telegram/Mistral secrets in GitHub's production environment and in protected runtime files on the VPS. Only the deployment job receives them. For private GHCR images, use the deployment job's short-lived package-read token through an isolated Docker credential directory, removed on exit. Verify SSH host key; do not disable host verification. Restrict deployment permissions and protect main. Docker access is privileged; treat deployment credentials accordingly.
+Per the user's deployment override, keep Telegram/Mistral secrets in GitHub's production environment and in protected runtime files on the VPS. Only the deployment job receives them. Match the working Wardrobe deployment: use the deployment user's existing rootless Docker endpoint and `/home/deploy/bin/deploy-app personal-finance-assistant deploy`, with normal Docker configuration and a short-lived package-read token logged out on exit. Do not replace DOCKER_CONFIG or assume `/var/run/docker.sock`. Verify SSH host key; do not disable host verification. Restrict deployment permissions and protect main.
 
 ### 18.3 VPS layout
 
 ```text
-/opt/personal-finance-assistant/
+/srv/apps/personal-finance-assistant/
 ├── .env
 ├── release.env
-├── docker-compose.yml
+├── compose.yaml
 └── deploy.sh
 ```
 
-`release.env` contains `APP_IMAGE=ghcr.io/owner/personal-finance-assistant:COMMIT_SHA`. Deployment must transfer/version relevant Compose and deployment configuration as well as the application image. Use explicit Compose `--env-file release.env` or export `APP_IMAGE` consistently; application secrets remain in the service's `.env`.
+The helper reads Compose and its interpolation environment from the application root, matching Wardrobe. `.env` includes the SHA IMAGE_TAG and digest-pinned APP_IMAGE plus protected runtime settings; `release.env` records the last healthy APP_IMAGE. Deployment transfers relevant Compose and deployment configuration as well as the application image. Keep the financial volume name fixed independently of the directory and Compose project.
 
 ### 18.4 Deployment procedure
 
@@ -656,6 +656,8 @@ Per the user's deployment override, keep Telegram/Mistral secrets in GitHub's pr
 5. Start replacement container and wait for bounded health verification.
 6. Atomically record successful release configuration; release lock.
 7. On failure, report failure to GitHub; restart previous image only if schema compatibility is known.
+
+User-approved helper integration: the existing helper performs config/pull/up. The container entrypoint holds an exclusive runtime lock on persistent storage and runs Alembic before starting the bot, after Compose stops the old fixed-name container. Check stored schema/data-contract compatibility before financial operation. The adapter performs bounded health verification and stops only a newly created failed replacement through the helper's volume-preserving down action. Do not attempt blind automatic image rollback or downgrade the database.
 
 Illustrative commands (not a complete deploy script):
 

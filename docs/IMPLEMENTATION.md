@@ -435,6 +435,10 @@ also covers AT-10/11, AT-19/20, the job portion of AT-22, AT-24 and AT-29.
 
 ## Phase 6 — Production delivery implementation
 
+The initial implementation below is retained as history. Its custom direct-Docker release
+deployment was replaced by the existing rootless VPS helper; see the correction at the end
+of this document and [the current deployment guide](DEPLOYMENT.md).
+
 The user authorized this phase and supplied a VPS workflow example on 2026-11-28.
 Implementation follows that example's GHCR/SSH/rsync/protected-environment approach.
 The explicit request to provision runtime secrets through GitHub's `production`
@@ -522,3 +526,42 @@ This fixes both CI and fresh local checkouts without an extra workflow-only setu
 Verification uses a fresh copy of tracked working-tree files with no `.cache` directory.
 All 314 tests passed in that fresh copy; Ruff lint/format, strict mypy and Actionlint
 also passed locally. The correction has not yet been pushed or verified in a new hosted run.
+
+### Existing rootless VPS helper correction
+
+The user supplied `/home/deploy/bin/deploy-app`, which explicitly selects
+`unix:///run/user/<deployment-user-id>/docker.sock`. This confirmed the deployment mismatch:
+the original adapter targeted the rootful `/var/run/docker.sock`. Adding Docker-group
+permissions or starting another daemon was not required by the working Wardrobe setup.
+
+The production workflow now uploads `compose.yaml`, `.env` and its adapter to
+`/srv/apps/personal-finance-assistant`, logs into GHCR using the deployment user's normal
+configuration, and invokes the same existing helper as Wardrobe with app name
+`personal-finance-assistant`. The environment carries IMAGE_TAG plus digest-pinned
+APP_IMAGE. SSH validation, tested-commit gating, image smoke tests and secret cleanup remain.
+The workflow no longer creates/overrides DOCKER_CONFIG or manages custom release bundles.
+
+The reviewed helper performs config/pull/up and preserves volumes on down, but has no
+migration hook or bounded health verification. Container startup therefore acquires an
+exclusive per-database runtime lock, checks persisted data-contract compatibility, runs
+Alembic and validates payload compatibility before polling. It holds the lock through
+runtime shutdown. Unknown schema/contract or migration errors prevent the bot from starting;
+no financial data is reset. An app-settings contract marker guards future same-schema
+rollbacks. No new financial business rules or migration schema changes were introduced.
+
+The adapter verifies the exact image's health after the helper returns, records only a
+healthy release, and stops only a newly created failed candidate through the helper's
+volume-preserving down action. Unchanged previous containers survive preflight/pull errors.
+Blind automatic rollback was removed; schema/contract checks prevent incompatible startup.
+Compose fixes the project/volume names independently of the helper's working directory.
+
+Tests cover the rootless helper interface, original Docker configuration preservation,
+protected root-layout upload, SHA/digest image settings, candidate-only failure cleanup,
+fresh/legacy/idempotent startup migrations, runtime lock exclusion/release, migration
+failure before polling, and refusal of incompatible contract/schema. The updated Docker
+smoke test now runs through the migration-aware entrypoint. Real VPS acceptance remains
+pending the next pushed commit's successful deployment.
+
+Verification of this correction: **318 tests passed** locally, including the full suite,
+Ruff lint/format and strict mypy. ShellCheck/Actionlint and Compose helper-layout validation
+also pass. The updated container image/VPS acceptance still requires the next hosted run.

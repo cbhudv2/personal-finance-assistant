@@ -1,6 +1,7 @@
 """Write raw Compose environment values without logging or interpolating secrets."""
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,13 @@ def write_environment(path: Path, source: dict[str, str]) -> None:
             "LOG_LEVEL": "INFO",
         }
     )
+    if "IMAGE_REF" in source:
+        image, sha = source["IMAGE_REF"], source.get("GITHUB_SHA", "")
+        if not re.fullmatch(r"[a-f0-9]{40}", sha) or not re.fullmatch(
+            rf"ghcr\.io/[a-z0-9._-]+/personal-finance-assistant:{sha}@sha256:[a-f0-9]{{64}}", image
+        ):
+            raise ValueError("An immutable image matching the tested commit is required")
+        values.update({"APP_IMAGE": image, "IMAGE_TAG": sha})
     if any("\n" in value or "\r" in value or "\x00" in value for value in values.values()):
         raise ValueError("Runtime settings must be single-line values")
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

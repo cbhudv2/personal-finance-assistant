@@ -8,15 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD = "a" * 40 + "-1-1"
-NEW = "b" * 40 + "-2-1"
 IMAGE = "ghcr.io/cbhudv2/personal-finance-assistant:" + "b" * 40 + "@sha256:" + "7" * 64
-
-
-def bash():
-    if os.name == "nt":
-        return "C:/Program Files/Git/bin/bash.exe"
-    return shutil.which("bash") or "bash"
 
 
 def shell_path(path):
@@ -27,154 +19,103 @@ def shell_path(path):
 @pytest.fixture
 def deployment(tmp_path):
     root = tmp_path / "deployment"
-    for release in (OLD, NEW):
-        directory = root / "releases" / release
-        directory.mkdir(parents=True)
-        shutil.copy(ROOT / "scripts/deploy.sh", directory / "deploy.sh")
-        shutil.copy(ROOT / "docker-compose.yml", directory / "docker-compose.yml")
-        (directory / ".env").write_text("MISTRAL_API_KEY=synthetic\n")
-        (directory / "release.env").write_text("APP_IMAGE=synthetic\n")
-    (root / "current.release").write_text(OLD + "\n", newline="\n")
+    root.mkdir()
+    shutil.copy(ROOT / "docker-compose.yml", root / "compose.yaml")
+    (root / ".env").write_text("APP_IMAGE=" + IMAGE + "\n")
+    (root / "release.env").write_text("APP_IMAGE=previous-image\n", newline="\n")
     executable = tmp_path / "bin"
     executable.mkdir()
-    docker = executable / "docker"
-    docker.write_text(
-        '#!/usr/bin/env bash\nexec "$FAKE_PYTHON" "$FAKE_DOCKER" "$@"\n', newline="\n"
-    )
-    docker.chmod(0o755)
+    for name, extra in (("docker", ""), ("deploy-app", "helper ")):
+        path = executable / name
+        path.write_text(
+            '#!/usr/bin/env bash\nexec "$FAKE_PYTHON" "$FAKE_DOCKER" ' + extra + '"$@"\n',
+            newline="\n",
+        )
+        path.chmod(0o755)
     flock = executable / "flock"
     flock.write_text(
         '#!/usr/bin/env bash\n[[ "$DEPLOY_SCENARIO" != lock_failure ]]\n', newline="\n"
     )
     flock.chmod(0o755)
+    original = (tmp_path / "original-docker-config").as_posix()
     environment = {
         **os.environ,
         "PATH": str(executable) + os.pathsep + os.environ["PATH"],
+        "FAKE_BIN": shell_path(executable),
         "FAKE_PYTHON": Path(sys.executable).as_posix(),
         "FAKE_DOCKER": (ROOT / "tests/fixtures/fake_docker.py").as_posix(),
         "DOCKER_CALLS": (tmp_path / "calls.jsonl").as_posix(),
+        "DOCKER_CONFIG": original,
+        "ORIGINAL_DOCKER_CONFIG": original,
+        "DOCKER_HOST": "unix:///var/run/docker.sock",
+        "DOCKER_CONTEXT": "wrong-context",
+        "MSYS2_ENV_CONV_EXCL": "XDG_RUNTIME_DIR",
+        "DEPLOY_HELPER": shell_path(executable / "deploy-app"),
+        "DEPLOY_TEST_ROOT": root.as_posix(),
+        "DEPLOY_TEST_IMAGE": IMAGE,
+        "TEST_DEPLOY_SCRIPT": shell_path(ROOT / "scripts/deploy.sh"),
+        "TEST_DEPLOY_ROOT": shell_path(root),
     }
 
     def run(scenario="success", image=IMAGE):
+        bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"
         result = subprocess.run(
             [
-                bash(),
-                shell_path(root / "releases" / NEW / "deploy.sh"),
-                image,
-                shell_path(root),
-                "cbhudv2",
+                bash,
+                "-c",
+                'export PATH="$FAKE_BIN:$PATH"; exec bash "$TEST_DEPLOY_SCRIPT" '
+                '"$TEST_IMAGE" "$TEST_DEPLOY_ROOT" cbhudv2',
             ],
-            env={**environment, "DEPLOY_SCENARIO": scenario},
+            env={**environment, "DEPLOY_SCENARIO": scenario, "TEST_IMAGE": image},
             input="synthetic-registry-token",
             text=True,
             capture_output=True,
             timeout=30,
         )
-        log = Path(environment["DOCKER_CALLS"])
-        calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        path = Path(environment["DOCKER_CALLS"])
+        calls = (
+            [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        )
+        assert "synthetic-registry-token" not in result.stdout + result.stderr
         return result, calls
 
     return root, run
 
 
-def compose_commands(calls):
-    return [
-        (call[call.index("--project-directory") + 1].split("/")[-1], call[call.index("-f") + 2 :])
-        for call in calls
-        if call[0] == "compose"
-    ]
-
-
-def test_success_pulls_before_stop_migrates_before_start_and_records_release(deployment):
+def test_deployment_uses_rootless_endpoint_existing_config_and_exact_helper(deployment):
     root, run = deployment
     result, calls = run()
     assert result.returncode == 0, result.stderr
-    commands = compose_commands(calls)
-    stopping = next(
-        i
-        for i, (release, command) in enumerate(commands)
-        if release == OLD and command[0] == "stop"
-    )
-    migration = next(i for i, (_, command) in enumerate(commands) if "alembic" in command)
-    starting = next(i for i, (_, command) in enumerate(commands) if command[0] == "up")
-    assert stopping < migration < starting
-    pull_index = next(i for i, call in enumerate(calls) if call[0] == "pull")
-    stop_index = next(i for i, call in enumerate(calls) if "stop" in call)
-    assert pull_index < stop_index
-    assert (root / "current.release").read_text().strip() == NEW
-    assert not any(call[0] == "volume" or "down" in call for call in calls)
-    assert "synthetic-registry-token" not in result.stdout + result.stderr
-    assert not list(root.glob(".registry.*"))
+    assert ["helper", "personal-finance-assistant", "deploy"] in calls
+    assert (root / "release.env").read_text() == "APP_IMAGE=" + IMAGE + "\n"
+    assert not any(call[0] in {"compose", "volume", "pull"} for call in calls)
+    assert calls[-1] == ["logout", "ghcr.io"]
 
 
-@pytest.mark.parametrize("scenario", ["pull_failure", "config_failure", "lock_failure"])
-def test_preflight_failure_leaves_previous_poller_and_release_untouched(deployment, scenario):
+@pytest.mark.parametrize("scenario", ["pull_failure", "daemon_failure", "lock_failure"])
+def test_failure_before_replacement_does_not_stop_previous_bot(deployment, scenario):
     root, run = deployment
     result, calls = run(scenario)
     assert result.returncode != 0
-    assert not any(
-        command[0] in {"stop", "up"} or "alembic" in command
-        for _, command in compose_commands(calls)
-    )
-    assert (root / "current.release").read_text().strip() == OLD
+    assert ["helper", "personal-finance-assistant", "down"] not in calls
+    assert (root / "release.env").read_text() == "APP_IMAGE=previous-image\n"
 
 
-@pytest.mark.parametrize("scenario", ["health_failure", "migration_failure", "start_failure"])
-def test_failed_replacement_rolls_back_only_after_compatibility_check_and_still_fails(
+@pytest.mark.parametrize(
+    "scenario", ["health_failure", "migration_failure", "helper_failure_after_start"]
+)
+def test_failed_new_container_stops_through_helper_without_rollback_or_volume_deletion(
     deployment, scenario
 ):
     root, run = deployment
     result, calls = run(scenario)
     assert result.returncode != 0
-    commands = compose_commands(calls)
-    compatibility = next(i for i, (_, command) in enumerate(commands) if "compatible" in command)
-    rollback = next(
-        i for i, (release, command) in enumerate(commands) if release == OLD and command[0] == "up"
-    )
-    replacement_stop = next(
-        i
-        for i, (release, command) in enumerate(commands)
-        if release == NEW and command[0] == "stop"
-    )
-    assert replacement_stop < compatibility < rollback
-    assert (root / "current.release").read_text().strip() == OLD
+    assert ["helper", "personal-finance-assistant", "down"] in calls
+    assert not any(call[0] == "volume" or "-v" in call or "--volumes" in call for call in calls)
+    assert (root / "release.env").read_text() == "APP_IMAGE=previous-image\n"
 
 
-@pytest.mark.parametrize(
-    "scenario",
-    ["incompatible", "stop_failure", "migration_still_running", "migration_status_unknown"],
-)
-def test_unsafe_rollback_is_refused(deployment, scenario):
-    root, run = deployment
-    result, calls = run(scenario)
-    assert result.returncode != 0
-    assert not any(
-        release == OLD and command[0] == "up" for release, command in compose_commands(calls)
-    )
-    assert (root / "current.release").read_text().strip() == OLD
-
-
-def test_failed_rollback_health_stops_old_container_and_keeps_failed_status(deployment):
-    _, run = deployment
-    result, calls = run("rollback_failure")
-    assert result.returncode != 0
-    commands = compose_commands(calls)
-    assert commands[-1][0] == OLD and commands[-1][1][0] == "stop"
-
-
-def test_mutable_tag_is_rejected_before_docker_is_used(deployment):
+def test_mutable_image_is_rejected_without_docker_or_helper_calls(deployment):
     _, run = deployment
     result, calls = run(image="ghcr.io/cbhudv2/personal-finance-assistant:latest")
     assert result.returncode == 2 and not calls
-
-
-def test_first_deploy_and_unmanaged_container_refusal(deployment):
-    root, run = deployment
-    (root / "current.release").unlink()
-    result, calls = run("unmanaged")
-    assert result.returncode != 0
-    assert not any("alembic" in command for _, command in compose_commands(calls))
-    assert not (root / "current.release").exists()
-    result, _ = run()
-    assert result.returncode == 0, result.stderr
-    assert (root / "current.release").read_text().strip() == NEW
