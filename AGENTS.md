@@ -53,7 +53,7 @@ Use Alembic for database migrations and maintain backward compatibility where pr
 
 ## Definition of done
 
-A feature is complete only when it satisfies the technical specification, handles relevant edge cases, includes automated tests and passes local lint, formatting, static type checking and the complete test suite. A hosted GitHub CI run is not required to complete each development phase. Passing GitHub CI remains mandatory before production deployment.
+A feature is complete only when it satisfies the technical specification, handles relevant edge cases, includes automated tests and passes local lint, formatting, static type checking and the complete test suite. Per the user's deployment policy, GitHub Actions only builds, publishes and deploys; do not add hosted lint, type, test or image-smoke gates. Run appropriate checks locally before committing. Runtime deployment health checks, migrations and persistent-storage safeguards remain required.
 
 Do not mark an incomplete or untested feature as implemented.
 

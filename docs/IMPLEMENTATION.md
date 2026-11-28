@@ -565,3 +565,16 @@ pending the next pushed commit's successful deployment.
 Verification of this correction: **318 tests passed** locally, including the full suite,
 Ruff lint/format and strict mypy. ShellCheck/Actionlint and Compose helper-layout validation
 also pass. The updated container image/VPS acceptance still requires the next hosted run.
+
+### Build-and-deploy-only workflow policy
+
+Per the user's explicit request, hosted quality checks are removed entirely: no Ruff,
+mypy, pytest, shell lint or image smoke test runs in GitHub Actions. The main-push caller
+now immediately invokes build → GHCR publication → rootless helper deployment, pinned to
+the pushed SHA/digest. Pull requests do not trigger this deployment workflow. Local
+tests/checks and the optional container smoke command remain available. AGENTS.md and
+the specification now record this policy so future changes do not reintroduce the gate.
+Runtime health verification, startup migrations, locking and SQLite volume protection
+remain in place. The EXIT-handler annotation covers the older ShellCheck SC2317 false
+positive as well as SC2329 for local tooling. Workflow changes were checked with Actionlint
+and git diff checks; the unchanged application test suite was not rerun for this policy edit.

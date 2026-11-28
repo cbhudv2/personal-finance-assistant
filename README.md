@@ -48,10 +48,10 @@ reports, conditional daily reminders and durable restart recovery. Phase 5 adds
 savings-only purchase forecasts, period comparisons and numerical spending observations.
 
 See [implementation decisions and acceptance evidence](docs/IMPLEMENTATION.md).
-Local checks and each phase's acceptance criteria gate development progress. GitHub CI
-also runs on pull requests and main pushes and must pass before production deployment.
+Local checks and each phase's acceptance criteria gate development progress. GitHub Actions
+only builds, publishes and deploys pushes to main; quality checks are run locally before commit.
 Phase 6 deployment code is implemented: a non-root Docker image, persistent SQLite
-Compose volume and a tested-commit GitHub Actions → GHCR → VPS pipeline. Container/VPS
+Compose volume and a commit-pinned GitHub Actions → GHCR → VPS pipeline. Container/VPS
 acceptance awaits the first successful CI deployment; no production deployment has been performed.
 See [deployment setup, required secrets and operations](docs/DEPLOYMENT.md).
 Deployment uses the existing Wardrobe rootless VPS helper with app name

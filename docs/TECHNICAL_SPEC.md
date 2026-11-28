@@ -587,21 +587,18 @@ The named volume persists SQLite and its WAL files across restarts, image replac
 
 ```mermaid
 flowchart TD
-    A[Push / pull request] --> B[Lint, type checks, tests]
-    B --> C{Successful main branch CI?}
-    C -->|Yes| D[Build and smoke-test Docker image]
+    A[Push to main] --> D[Build Docker image]
     D --> E[Publish to GHCR with commit SHA]
     E --> F[SSH to VPS, acquire deployment lock]
     F --> G[Pull exact image, stop old container]
     G --> H[Alembic migrations on persistent volume]
     H --> I[Start replacement container]
     I --> J[Verify health and record release]
-    C -->|No| K[No deployment]
 ```
 
 ### 18.1 CI (`.github/workflows/ci.yml`)
 
-Trigger on pull requests and pushes to main. Install locked dependencies and run:
+User override (2026-11-28): GitHub Actions only builds, publishes and deploys pushes to main. Remove hosted quality gates and image smoke tests. The following remain local pre-commit checks:
 
 ```bash
 uv sync --locked --group dev
@@ -611,11 +608,11 @@ uv run mypy app
 uv run pytest
 ```
 
-Use temporary SQLite databases and mocked Telegram/Mistral clients. Never expose production records or API credentials to CI. Build and smoke-test the image before deployment. Use pinned trusted GitHub Actions versions.
+Use temporary SQLite databases and mocked Telegram/Mistral clients for local tests. Keep the optional image smoke test available locally. Never expose production records or API credentials to builds. Use pinned trusted GitHub Actions versions. Runtime deployment health checks, migrations and volume preservation remain mandatory.
 
 ### 18.2 CD (`.github/workflows/deploy.yml`)
 
-Deploy only the exact commit that passed CI on main. If using separate workflows, verify triggering workflow success, repository, branch and tested SHA; check out that SHA rather than a potentially newer main. Alternatively use a dependent deploy job in a single pipeline. Publish `ghcr.io/OWNER/personal-finance-assistant:COMMIT_SHA` and deploy the corresponding image digest where practical. Do not depend on `latest`.
+Build and deploy the exact pushed main commit, checking out its SHA rather than a potentially newer main. Publish `ghcr.io/OWNER/personal-finance-assistant:COMMIT_SHA` and deploy the corresponding image digest. Do not depend on `latest`. Local verification is the contributor's responsibility; no hosted quality job gates deployment.
 
 Build/publish job permissions: `contents: read`, `packages: write`; deployment job only necessary permissions. Use GitHub production environment and serialized deployment concurrency:
 
@@ -711,7 +708,7 @@ Suggested events: application_started, unauthorized_update_ignored, telegram_upd
 
 ## 22. Tests and acceptance criteria
 
-Unit-test money, validation, funding, replay, closing, dates, summaries, forecasts, localization and confirmation state. Integration-test real temporary SQLite with mocked external APIs. CI must pass all tests before deployment.
+Unit-test money, validation, funding, replay, closing, dates, summaries, forecasts, localization and confirmation state. Integration-test real temporary SQLite with mocked external APIs. Run appropriate checks locally before committing; hosted Actions builds and deploys without a test gate, per the user's override.
 
 | ID | Scenario | Expected result |
 |---|---|---|
@@ -767,7 +764,7 @@ Also test calendar year boundaries, DST, leap years, zero-income savings rate, z
 | 5 — Intelligence | Forecast, toggle, comparisons, insights | All outputs grounded in confirmed records |
 | 6 — Production | Docker, GHCR, CI/CD, VPS deployment, health and docs | Tested main commit deploys without losing data |
 
-Implement incrementally. Each phase includes automated tests, lint, formatting, type checks and documentation. Phase completion requires passing local checks and its acceptance criteria; a hosted GitHub CI run is not required per phase. Passing GitHub CI remains mandatory before production deployment. Do not claim a phase is finished without verification. Do not use live production data in tests.
+Implement incrementally. Each phase includes automated tests, lint, formatting, type checks and documentation. Phase completion requires passing local checks and its acceptance criteria. GitHub Actions only builds, publishes and deploys; no hosted quality/test gate is required. Runtime deployment health and persistent storage safeguards remain mandatory. Do not claim a phase is finished without verification. Do not use live production data in tests.
 
 ## 24. Coding agent instructions (copy to `AGENTS.md`)
 

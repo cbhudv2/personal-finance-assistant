@@ -23,7 +23,7 @@ unset DOCKER_CONTEXT
 previous_id=
 attempted=0
 # Invoked by the EXIT trap.
-# shellcheck disable=SC2329
+# shellcheck disable=SC2317,SC2329
 finish() {
     local status=$? current_id current_image
     trap - EXIT

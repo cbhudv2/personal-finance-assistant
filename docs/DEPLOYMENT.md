@@ -14,9 +14,10 @@ does not replace the helper or require access to `/var/run/docker.sock`.
 ## GitHub setup
 
 Keep both `.github/workflows/ci.yml` and `.github/workflows/deploy.yml`. On a push to main,
-CI runs locked dependency installation, lint/format/type checks and tests, then calls
-the reusable deployment workflow for that exact tested commit. The build job smoke-tests
-the image before publishing. Pull requests do not deploy or receive production secrets.
+the workflow calls the reusable deployment workflow for that exact pushed commit: build,
+publish to GHCR, then deploy. There are no hosted lint, formatting, type, shell or test
+checks, including image smoke tests. Run those locally before committing. Pull requests
+do not start this workflow or receive production secrets.
 
 Create the **production** environment in GitHub Settings → Environments and set:
 
@@ -148,6 +149,7 @@ failures, and verify immutable image settings, secret cleanup and volume-preserv
 handling. Real SQLite tests cover fresh migrations, legacy migration preservation,
 repeated starts, exclusive runtime locking, migration failure and incompatible rollback.
 
-CI builds the real image and runs its synthetic, network-disabled migration/persistence/
-health/shutdown smoke test before publication. Docker Engine is unavailable locally;
-the updated image and actual VPS deployment still need a successful hosted CI/deployment run.
+The optional `bash scripts/container-smoke.sh IMAGE` command remains available for local
+synthetic migration/persistence/health/shutdown verification on a Docker-capable machine.
+It does not run in GitHub Actions. Deployment still verifies the running application's
+health and preserves the financial volume; build/deploy success requires a hosted run.
