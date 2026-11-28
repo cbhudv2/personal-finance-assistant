@@ -35,7 +35,7 @@ APScheduler is constrained below 4 to avoid mixing incompatible scheduler APIs.
   log messages, tracebacks, API response bodies and conversation text are not rendered.
 - Automated API tests exercise the real SDK against an HTTP mock transport. A socket
   guard blocks external connections; loopback remains available for Windows asyncio's
-  internal wakeup sockets. Temporary test files stay in ignored `.cache/pytest`.
+  internal wakeup sockets. Temporary test files stay in ignored `.pytest-tmp`.
 - The live smoke command has an overall timeout, disables SDK retries and uses only one
   allowlisted synthetic lookup. It is separate from production AI orchestration and CI.
 
@@ -510,3 +510,15 @@ financial/pending/chat preservation across replacement, readiness with networkin
 and graceful SIGTERM exit. No GitHub push, hosted CI run, GHCR publication or VPS deployment
 has been performed. Phase 6 is **implemented with production acceptance pending**; do not
 mark AT-23/AT-37 complete until the image smoke test and healthy VPS deployment pass.
+
+### First hosted CI correction
+
+Run `46171163754` passed dependency installation, lint, formatting and type checks, then
+reported 143 passing tests and 171 fixture-setup errors. Pytest tried to create the configured
+`.cache/pytest` base without creating its missing `.cache` parent on the fresh Linux runner.
+The existing local cache had masked this setup dependency. Test storage now uses the
+ignored, repository-root `.pytest-tmp` directory, whose parent exists on every checkout.
+This fixes both CI and fresh local checkouts without an extra workflow-only setup step.
+Verification uses a fresh copy of tracked working-tree files with no `.cache` directory.
+All 314 tests passed in that fresh copy; Ruff lint/format, strict mypy and Actionlint
+also passed locally. The correction has not yet been pushed or verified in a new hosted run.
