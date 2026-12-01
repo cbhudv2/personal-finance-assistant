@@ -55,6 +55,8 @@ Use Alembic for database migrations and maintain backward compatibility where pr
 
 A feature is complete only when it satisfies the technical specification, handles relevant edge cases, includes automated tests and passes local lint, formatting, static type checking and the complete test suite. Per the user's deployment policy, GitHub Actions only builds, publishes and deploys; do not add hosted lint, type, test or image-smoke gates. Run appropriate checks locally before committing. Runtime deployment health checks, migrations and persistent-storage safeguards remain required.
 
+User-authorized exception: the manual `reset-database.yml` maintenance workflow may clear all application data after an exact `RESET DATABASE` confirmation. It must never run automatically, through the bot or through AI tools. Preserve the named volume and runtime configuration, serialize against deployments and stop the runtime before resetting. This administrative operation is separate from the normal Telegram financial confirmation flow.
+
 Do not mark an incomplete or untested feature as implemented.
 
 Prefer straightforward, maintainable solutions over abstractions designed for hypothetical future scale.

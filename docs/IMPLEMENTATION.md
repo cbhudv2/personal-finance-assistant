@@ -643,3 +643,39 @@ confirmation text/buttons. No live Telegram messages or financial records were u
 Verification: **344 tests passed**, Ruff lint/format and strict Linux-target mypy passed;
 the updated dependency lock also synced successfully offline. Deployment remains pending
 the next pushed commit; hosted quality gates remain disabled.
+
+### Manually dispatched administrative reset
+
+At the user's request, `reset-database.yml` allows an operator without interactive VPS
+access to clear dummy application data using the existing production SSH credentials.
+It requires main and the exact `RESET DATABASE` input, with no automatic triggers, new
+secrets, bot reset command or AI tool. Normal build/deploy workflows are unchanged.
+
+The runner uploads only two maintenance scripts into a private run-specific app directory.
+The remote script uses the reviewed Wardrobe helper's rootless Docker endpoint and
+volume-preserving down action, the same Actions concurrency group and server deployment
+flock, expected volume/image preflight checks, and the existing database runtime lock.
+The reset container uses the already deployed immutable image as its non-root image user,
+with no network and no runtime secrets. Restart uses existing Compose configuration with
+pulling disabled and waits for health; failed maintenance attempts still report failure
+even when a recovery restart succeeds. Uploaded code and temporary runner SSH keys are
+cleaned up without removing runtime configuration or storage.
+
+The SQLite file is retained. Instead of unlinking SQLite/WAL files, known application
+tables and Alembic version state are dropped in one explicit transaction. Failure during
+the reset rolls back the schema changes; unknown tables or an active runtime lock refuse
+the reset. Normal startup then reruns migrations and initializes zero balances with a new
+tracking date. This is logical data removal, not secure filesystem erasure. A successful
+reset commit cannot be undone by a later restart failure. No backup/restore is introduced.
+
+Real SQLite tests cover clearing every application data class, fresh migration/zero-state
+initialization, transactional failure rollback, unknown-schema refusal, runtime locking
+and missing-file refusal. Bash tests mock Docker, the helper, SSH and rsync to verify
+stop/reset/restart ordering, rootless selection, preflight/stop/reset/restart failures,
+refusal of other volume users, strict host verification and temporary-secret cleanup.
+No production reset, live API request or Telegram message was performed during development.
+
+Verification: **366 tests passed** in the complete local suite. Ruff lint/format, strict
+Linux-target mypy (including the administrative Python script), Bash syntax checks,
+ShellCheck, Actionlint and git diff whitespace checks passed. Infrastructure tests use
+mocked Docker/SSH; a real container/VPS reset has not been executed locally.

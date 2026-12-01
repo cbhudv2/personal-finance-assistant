@@ -674,6 +674,27 @@ docker compose up -d --no-deps finance-assistant
 
 The coding agent must implement error handling, health verification, permissions, locking and compatible rollback. Avoid destructive migrations and preserve backward compatibility where practical. Automatic rollback of database state is not promised because backups are out of scope.
 
+### 18.5 Explicit administrative reset
+
+User override (2026-12-01): provide a manually dispatched GitHub Actions workflow,
+`.github/workflows/reset-database.yml`, to clear dummy application data without an
+interactive VPS login. This is an administrative fresh start, separate from monthly
+closing and the bot's financial mutation flow. Require the exact confirmation
+`RESET DATABASE`, main branch, the existing production environment and deployment SSH
+credentials. Never invoke it automatically or expose it as a bot command/AI tool.
+
+Serialize with deployments, select the existing rootless Docker daemon, verify the
+expected persistent volume and deployed image, stop the bot through the existing helper,
+and refuse other active users of the volume/database. Transactionally remove only known
+application tables and Alembic version state under the runtime lock. Preserve the volume,
+database file, runtime configuration and other applications. Restart the existing local
+image without pulling, run normal startup migrations and require healthy startup. The
+new ledger starts at zero and tracking starts on the reset day. Clear pending operations,
+stored history, job/update receipts and app settings too; existing Telegram messages remain.
+No backup, restore or secure-erasure feature is added. A reset transaction failure rolls
+back; a later restart failure cannot undo a successfully committed reset. See
+`docs/DEPLOYMENT.md` for operator instructions. Hosted quality gates remain disabled.
+
 ## 19. Startup and shutdown
 
 Startup: validate config → initialize logging/database → verify migration status → initialize metadata/services → initialize clients → reconstruct financial state → recover latest missed weekly report → start scheduler → register commands → long polling. A temporary Mistral failure must not block deterministic functionality. If Telegram is unavailable, retry delivery/connectivity safely; do not corrupt financial state.

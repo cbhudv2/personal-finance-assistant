@@ -150,6 +150,47 @@ or financial message. Timeouts/protocol failures retain the generic fallback. Mo
 grounding failures get one tools-disabled formatting repair within the existing deadline;
 invalid repaired financial answers are still rejected.
 
+## Manually reset dummy data through GitHub Actions
+
+This permanently clears **all application data**, including confirmed transactions,
+balances, pending confirmations, stored conversation history, scheduled-job receipts,
+processed-update receipts and settings. It is a complete fresh start, not a monthly
+closing. There is no backup or undo. Messages already visible in Telegram remain there.
+
+1. Commit and push the reset workflow and its scripts to **main**, then wait for the
+   normal deployment to finish successfully.
+2. Open this repository on GitHub, select **Actions**, then **Reset finance database**.
+3. Select **Run workflow**, choose **main**, and enter **RESET DATABASE** exactly in
+   the confirmation field. Run it once and wait for a successful result.
+4. Send `/balance` to the bot. Available and savings should both be zero. Tracking
+   begins again on the reset day in the configured application timezone.
+
+The workflow reuses the existing **production** environment's VPS SSH secrets and the
+same deployment account/rootless Docker endpoint as Wardrobe. You do not need an
+interactive VPS login or new secrets. It uses the currently deployed local image and
+existing `.env`; no image build, image pull or runtime-secret upload is required.
+
+The reset shares GitHub deployment concurrency and the server's `.deploy.lock`. It
+checks the expected volume/image, stops the bot through the existing `deploy-app down`
+helper, refuses if another container still uses the volume, and acquires the database's
+exclusive runtime lock. A single SQLite transaction drops only known application tables
+and Alembic's version table. A reset transaction failure rolls back the table changes.
+The bot then restarts with its existing image, recreates the empty schema through Alembic,
+and must pass its runtime health check. Restart failure still fails the workflow; it
+does not imply the data reset was rolled back after a successful reset commit.
+
+The **finance-assistant-data** volume, SQLite file, `.env`, API keys, Compose configuration,
+deployment records and other applications are preserved. Maintenance code is uploaded
+into a private run-specific directory and removed after the remote attempt; SSH key files
+are removed from the runner on exit. Unknown schema, missing storage/image, mismatched
+running image/storage or an active database lock prevents the reset. No volume deletion,
+automatic restore, image rollback or ordinary-deployment reset is introduced.
+
+This workflow runs only when manually dispatched on main with the explicit confirmation;
+pushes, deployments, container startup and `/start` never invoke it. Local verification
+uses synthetic SQLite databases and mocked infrastructure; the VPS reset must be launched
+by the operator using the steps above.
+
 ## Verification
 
 Automated tests execute the deployment/upload scripts with mocked Docker/helper/SSH/rsync,
