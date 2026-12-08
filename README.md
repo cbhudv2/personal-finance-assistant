@@ -33,7 +33,7 @@ verification status. Automated tests mock HTTP and do not use your API credentia
 `uv run python -m app.main` now starts the Telegram long-polling runtime after validating
 configuration and checking the database migration revision. Natural-language messages
 call NaraRouter; commands and confirmation buttons bypass it.
-The default model is `glm-5.3-flash-abliterated`, with `NARAROUTER_REASONING_EFFORT=high` and
+The default model is `deepseek-v4-pro`, with `NARAROUTER_REASONING_EFFORT=high` and
 `NARAROUTER_TEMPERATURE=0.6`. Deployment explicitly supplies these reasoning and temperature
 settings. `NARAROUTER_BASE_URL` defaults to `https://router.bynara.id/v1`. The shared AI
 request deadline remains 30 seconds. The client uses HTTPX with OpenAI-compatible native

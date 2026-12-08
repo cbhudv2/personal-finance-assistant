@@ -716,3 +716,17 @@ Live NaraRouter verification remains pending a new local key; no production mess
 records or credentials were used in automated tests, and no VPS deployment was performed.
 The explicit synthetic smoke and agent-verification commands are available after setting
 the ignored local `.env`; original Mistral smoke results do not certify NaraRouter access.
+
+### DeepSeek model selection (2026-12-08)
+
+At the user's request, the NaraRouter default is now `deepseek-v4-pro`, replacing the
+initial GLM selection. Application settings, deployment environment generation, local
+`.env`, examples, current specification and mocked API fixtures use the new alias.
+High reasoning, temperature 0.6 and the existing request/tool budgets are retained.
+Existing GitHub `NARAROUTER_MODEL` secrets/variables still take precedence; update them
+to the new alias or remove them before deployment. No database or financial rule changes
+were required. Model selection does not certify account credits or free-quota eligibility.
+
+Verification: **405 tests passed** in the complete local suite. Ruff lint/format, strict
+Linux-target mypy and diff whitespace checks passed. No live API request or VPS deployment
+was performed for this configuration change.

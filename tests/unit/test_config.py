@@ -31,7 +31,7 @@ def test_defaults_and_timezone():
     assert result.pending_operation_ttl_hours == 24
     assert result.forecast_exclusion_threshold_cents == 15000
     assert result.ai_max_tool_rounds == 5
-    assert result.nararouter_model == "glm-5.3-flash-abliterated"
+    assert result.nararouter_model == "deepseek-v4-pro"
     assert result.nararouter_base_url == "https://router.bynara.id/v1"
     assert result.nararouter_reasoning_effort == "high"
     assert result.nararouter_temperature == 0.6
@@ -54,7 +54,7 @@ def test_defaults_and_timezone():
         {"nararouter_temperature": float("inf")},
         {"nararouter_api_key": "   "},
         {"nararouter_model": " "},
-        {"nararouter_model": " glm-5.3-flash-abliterated"},
+        {"nararouter_model": " deepseek-v4-pro"},
         {"nararouter_base_url": "http://router.bynara.id/v1"},
         {"nararouter_base_url": "https://router.bynara.id/v1/chat/completions"},
         {"nararouter_base_url": "https://user:secret@router.bynara.id/v1"},
@@ -91,7 +91,7 @@ def test_smoke_settings_require_no_telegram(tmp_path):
         "NARAROUTER_API_KEY=synthetic-api-key\nTELEGRAM_BOT_TOKEN=\n", encoding="utf-8"
     )
     result = NaraRouterSettings(_env_file=env_file)
-    assert result.nararouter_model == "glm-5.3-flash-abliterated"
+    assert result.nararouter_model == "deepseek-v4-pro"
 
 
 def test_environment_overrides_dotenv(monkeypatch, tmp_path):

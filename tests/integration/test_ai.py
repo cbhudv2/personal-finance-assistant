@@ -44,9 +44,7 @@ async def test_natural_salary_is_only_prepared_then_confirmed_in_telegram(financ
             await client.click(operations[0])
             assert (await financial.reconstruct()).balances == Balances(80000, 0)
             assert len(script.requests) == 2
-            assert all(
-                request["model"] == "glm-5.3-flash-abliterated" for request in script.requests
-            )
+            assert all(request["model"] == "deepseek-v4-pro" for request in script.requests)
             assert all(request["reasoning_effort"] == "high" for request in script.requests)
             assert all(request["temperature"] == 0.6 for request in script.requests)
     finally:

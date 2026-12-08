@@ -14,7 +14,7 @@ def response(message):
     return {
         "id": "synthetic-response",
         "object": "chat.completion",
-        "model": "glm-5.3-flash-abliterated",
+        "model": "deepseek-v4-pro",
         "created": 0,
         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
@@ -65,7 +65,7 @@ async def exercise(first=None, final=None, status_code=200, deadline_seconds=30,
 async def test_native_round_trip_uses_gateway_and_links_tool_result():
     requests = await exercise()
     assert len(requests) == 2
-    assert requests[0]["model"] == "glm-5.3-flash-abliterated"
+    assert requests[0]["model"] == "deepseek-v4-pro"
     assert all(request["reasoning_effort"] == "high" for request in requests)
     assert all(request["temperature"] == 0.6 for request in requests)
     assert requests[0]["tools"][0]["function"]["parameters"]["additionalProperties"] is False

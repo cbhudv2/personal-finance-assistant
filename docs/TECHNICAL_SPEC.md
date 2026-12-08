@@ -46,7 +46,7 @@ Multi-user accounts, bank integrations, multiple physical accounts, budgeting or
 | Language | Python |
 | Dependencies | uv, committed uv.lock |
 | Telegram | aiogram, long polling |
-| AI | NaraRouter OpenAI-compatible Chat Completions, `glm-5.3-flash-abliterated`, HTTPX, native function calling |
+| AI | NaraRouter OpenAI-compatible Chat Completions, `deepseek-v4-pro`, HTTPX, native function calling |
 | Database | SQLite, aiosqlite, SQLAlchemy 2.x |
 | Migrations | Alembic |
 | Validation/configuration | Pydantic, pydantic-settings |
@@ -57,7 +57,8 @@ Multi-user accounts, bank integrations, multiple physical accounts, budgeting or
 | Architecture | Modular monolith, one process, one active container |
 
 Provider migration approved on 2026-12-08: NaraRouter replaces Mistral, using the user's
-selected model alias `glm-5.3-flash-abliterated`. This supersedes the original Mistral SDK
+current selected model alias `deepseek-v4-pro` (superseding the initial GLM selection).
+This supersedes the original Mistral SDK
 requirement. Use the documented OpenAI-compatible endpoint with the existing HTTPX
 dependency, without adding an AI framework. Account/model access and function-calling
 behavior require an explicit synthetic live smoke check after configuring a NaraRouter
@@ -267,7 +268,7 @@ is `https://router.bynara.id/v1/chat/completions`, authenticated with an Authori
 Bearer header. No AI-generated SQL, arbitrary execution or direct database access.
 Model and HTTPS `/v1` base URL configuration are replaceable without code changes.
 
-User configuration update (2026-12-08): use `glm-5.3-flash-abliterated` with
+User configuration update (2026-12-08): use `deepseek-v4-pro` with
 `reasoning_effort="high"` and `temperature=0.6`. Preserve `reasoning_content` in
 active-request assistant turns and extract only final `content` for reply validation.
 One bounded tools-disabled formatting repair may correct missing/invalid read-tool
@@ -556,7 +557,7 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 NARAROUTER_API_KEY=
 NARAROUTER_BASE_URL=https://router.bynara.id/v1
-NARAROUTER_MODEL=glm-5.3-flash-abliterated
+NARAROUTER_MODEL=deepseek-v4-pro
 NARAROUTER_REASONING_EFFORT=high
 NARAROUTER_TEMPERATURE=0.6
 AI_REQUEST_TIMEOUT_SECONDS=30
@@ -816,7 +817,7 @@ Implement incrementally. Each phase includes automated tests, lint, formatting, 
 # AGENTS.md
 
 Read docs/TECHNICAL_SPEC.md before changing code. It is the authoritative specification.
-Build a single-user Python Telegram finance assistant with NaraRouter GLM 5.3 Flash, SQLite, aiogram, APScheduler and GitHub Actions/Docker deployment to a VPS.
+Build a single-user Python Telegram finance assistant with NaraRouter DeepSeek V4 Pro, SQLite, aiogram, APScheduler and GitHub Actions/Docker deployment to a VPS.
 
 Mandatory constraints:
 1. Backend financial calculations are deterministic; AI only interprets and prepares.
@@ -839,7 +840,7 @@ Suggested initial coding-agent instruction:
 
 ## 25. Engineering assumptions and verification status
 
-User-confirmed choices: single user, unified money with separate logical savings, zero initialization, EUR only, three categories, no budgets, explicit actual transactions, monthly auto-transfer, available-first funding with savings consent, confirmation buttons, one confirmation per message, 24-hour expiry, natural-language editing, historical recalculation, last three completed months forecast with fallback, toggle only above €150, no persistent goals, text only, Python/NaraRouter/GLM 5.3 Flash/SQLite/VPS, automated reports and observations, last 15 messages sent while retaining all, automatic response language, no export/backups, GitHub CI/CD.
+User-confirmed choices: single user, unified money with separate logical savings, zero initialization, EUR only, three categories, no budgets, explicit actual transactions, monthly auto-transfer, available-first funding with savings consent, confirmation buttons, one confirmation per message, 24-hour expiry, natural-language editing, historical recalculation, last three completed months forecast with fallback, toggle only above €150, no persistent goals, text only, Python/NaraRouter/DeepSeek V4 Pro/SQLite/VPS, automated reports and observations, last 15 messages sent while retaining all, automatic response language, no export/backups, GitHub CI/CD.
 
 Engineering defaults not explicitly selected by user: Python 3.12, aiogram long polling, uv, SQLAlchemy/Alembic, APScheduler, Ruff/mypy, GHCR, SSH deployment, full chronological replay with stable same-day ordering, initial partial month excluded from forecasting, deterministic report templates, English and Montenegrin/Serbian initial templates, exclusion default false, no resend of missed monthly notifications but mandatory financial boundary reconstruction. The report cutoff and deployment safety details clarify implementation behavior without expanding scope.
 

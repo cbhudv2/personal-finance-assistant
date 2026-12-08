@@ -17,7 +17,7 @@ def write_environment(path: Path, source: dict[str, str]) -> None:
         {
             "NARAROUTER_BASE_URL": source.get("NARAROUTER_BASE_URL")
             or "https://router.bynara.id/v1",
-            "NARAROUTER_MODEL": source.get("NARAROUTER_MODEL") or "glm-5.3-flash-abliterated",
+            "NARAROUTER_MODEL": source.get("NARAROUTER_MODEL") or "deepseek-v4-pro",
             "NARAROUTER_REASONING_EFFORT": "high",
             "NARAROUTER_TEMPERATURE": "0.6",
             "APP_ENV": "production",

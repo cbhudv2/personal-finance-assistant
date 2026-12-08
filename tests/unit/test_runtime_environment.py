@@ -17,7 +17,7 @@ def test_secret_values_are_preserved_without_shell_or_compose_interpolation(tmp_
     raw = dict(line.split("=", 1) for line in path.read_text().splitlines())
     assert all(raw[key] == value for key, value in settings().items())
     assert raw["DATABASE_URL"] == "sqlite+aiosqlite:////data/finance.db"
-    assert raw["NARAROUTER_MODEL"] == "glm-5.3-flash-abliterated"
+    assert raw["NARAROUTER_MODEL"] == "deepseek-v4-pro"
     assert raw["NARAROUTER_BASE_URL"] == "https://router.bynara.id/v1"
     assert raw["NARAROUTER_REASONING_EFFORT"] == "high"
     assert raw["NARAROUTER_TEMPERATURE"] == "0.6"

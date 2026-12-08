@@ -71,7 +71,7 @@ class ScriptedNaraRouter:
             json={
                 "id": "synthetic",
                 "object": "chat.completion",
-                "model": "glm-5.3-flash-abliterated",
+                "model": "deepseek-v4-pro",
                 "created": 0,
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
                 "choices": [

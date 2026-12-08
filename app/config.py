@@ -20,7 +20,7 @@ class NaraRouterSettings(BaseSettings):
 
     nararouter_api_key: SecretStr = Field(min_length=1)
     nararouter_base_url: str = "https://router.bynara.id/v1"
-    nararouter_model: str = Field(default="glm-5.3-flash-abliterated", min_length=1)
+    nararouter_model: str = Field(default="deepseek-v4-pro", min_length=1)
     nararouter_reasoning_effort: Literal[
         "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"
     ] = "high"

@@ -31,7 +31,7 @@ Create the **production** environment in GitHub Settings → Environments and se
 | `TELEGRAM_CHAT_ID` | Your positive private Telegram chat ID, not the bot ID |
 | `NARAROUTER_API_KEY` | NaraRouter API key |
 
-Optional: `VPS_PORT` (22 by default), `NARAROUTER_MODEL` (`glm-5.3-flash-abliterated` by default).
+Optional: `VPS_PORT` (22 by default), `NARAROUTER_MODEL` (`deepseek-v4-pro` by default).
 The generated environment explicitly sets `NARAROUTER_REASONING_EFFORT=high` and
 `NARAROUTER_TEMPERATURE=0.6`; no new GitHub secrets are required for these settings.
 The Wardrobe example's environment variables `VPS_HOST`/`VPS_USER` remain supported as
@@ -50,9 +50,13 @@ installation is needed if the same account already deploys Wardrobe successfully
 The OpenAI-compatible API base URL defaults to `https://router.bynara.id/v1`; only set
 the optional `NARAROUTER_BASE_URL` GitHub environment variable if the endpoint changes.
 `NARAROUTER_MODEL` may be a secret or variable, with the selected
-`glm-5.3-flash-abliterated` alias as the default. Check account access with the explicit
+`deepseek-v4-pro` alias as the default. Check account access with the explicit
 synthetic `python -m app.ai.smoke` command locally after configuring the ignored `.env`.
 The provider migration requires no database migration, reset or volume change.
+
+When changing models, update any `NARAROUTER_MODEL` secret or variable in GitHub's
+production environment too, or remove it to use the repository default. An explicit
+secret/variable overrides the default during deployment.
 
 ## VPS layout and Docker endpoint
 
