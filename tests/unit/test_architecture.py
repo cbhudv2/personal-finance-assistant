@@ -14,6 +14,7 @@ def test_financial_code_does_not_import_transport_or_database_implementations():
                 "sqlalchemy",
                 "aiogram",
                 "mistralai",
+                "httpx",
             ),
         ),
         (
@@ -26,6 +27,7 @@ def test_financial_code_does_not_import_transport_or_database_implementations():
                 "sqlalchemy",
                 "aiogram",
                 "mistralai",
+                "httpx",
             ),
         ),
     ):

@@ -1,4 +1,4 @@
-"""Single-process Telegram runtime with bounded Mistral interpretation."""
+"""Single-process Telegram runtime with bounded NaraRouter interpretation."""
 
 import asyncio
 import logging
@@ -12,7 +12,7 @@ from aiogram.types import BotCommand
 from pydantic import ValidationError
 
 from app.ai.agent import FinanceAgent
-from app.ai.client import MistralClient
+from app.ai.client import NaraRouterClient
 from app.bot.controller import TelegramController
 from app.bot.router import create_dispatcher
 from app.config import Settings
@@ -63,7 +63,7 @@ async def run(settings: Settings) -> None:
     database = Database(settings.database_url)
     bot = Bot(settings.telegram_bot_token.get_secret_value(), session=AiohttpSession(timeout=10))
     expiry_task: asyncio.Task[None] | None = None
-    mistral: MistralClient | None = None
+    ai_client: NaraRouterClient | None = None
     scheduler: SchedulerRuntime | None = None
     heartbeat_task: asyncio.Task[None] | None = None
     try:
@@ -75,9 +75,9 @@ async def run(settings: Settings) -> None:
         await financial.reconstruct()
         async with database.transaction() as repo:
             await repo.set_setting("last_startup_at", datetime.now(UTC).isoformat())
-        mistral = MistralClient(settings)
+        ai_client = NaraRouterClient(settings)
         controller = TelegramController(
-            bot, settings.telegram_chat_id, financial, FinanceAgent(mistral, financial)
+            bot, settings.telegram_chat_id, financial, FinanceAgent(ai_client, financial)
         )
         await controller.recover()
 
@@ -115,8 +115,8 @@ async def run(settings: Settings) -> None:
             with suppress(asyncio.CancelledError):
                 await expiry_task
         try:
-            if mistral is not None:
-                await mistral.close()
+            if ai_client is not None:
+                await ai_client.close()
         finally:
             try:
                 await bot.session.close()

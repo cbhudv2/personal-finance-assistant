@@ -46,7 +46,7 @@ Multi-user accounts, bank integrations, multiple physical accounts, budgeting or
 | Language | Python |
 | Dependencies | uv, committed uv.lock |
 | Telegram | aiogram, long polling |
-| AI | Mistral API, GLM 5.3 Flash, mistralai SDK, native function calling |
+| AI | NaraRouter OpenAI-compatible Chat Completions, `glm-5.3-flash-abliterated`, HTTPX, native function calling |
 | Database | SQLite, aiosqlite, SQLAlchemy 2.x |
 | Migrations | Alembic |
 | Validation/configuration | Pydantic, pydantic-settings |
@@ -56,7 +56,13 @@ Multi-user accounts, bank integrations, multiple physical accounts, budgeting or
 | Deployment | Docker, Docker Compose, GitHub Actions, GHCR, SSH |
 | Architecture | Modular monolith, one process, one active container |
 
-The proposed model identifier is `zai-glm-5-3-flash`. Verify the exact identifier, account access, SDK compatibility and function-calling behavior with a live smoke test before implementing the AI layer. This file does not certify that live API access has been tested. Pin compatible dependency versions, including the APScheduler major version.
+Provider migration approved on 2026-12-08: NaraRouter replaces Mistral, using the user's
+selected model alias `glm-5.3-flash-abliterated`. This supersedes the original Mistral SDK
+requirement. Use the documented OpenAI-compatible endpoint with the existing HTTPX
+dependency, without adding an AI framework. Account/model access and function-calling
+behavior require an explicit synthetic live smoke check after configuring a NaraRouter
+key; mocked tests do not certify live access. Pin compatible dependencies, including the
+APScheduler major version.
 
 ## 3. Architecture
 
@@ -64,7 +70,7 @@ The proposed model identifier is `zai-glm-5-3-flash`. Verify the exact identifie
 flowchart TD
     U[Telegram user] <--> B[aiogram router and authorization]
     B --> A[AI agent and context]
-    A <--> M[Mistral API]
+    A <--> M[NaraRouter API]
     B --> C[Direct commands and callbacks]
     A --> S[Business services]
     C --> S
@@ -75,7 +81,7 @@ flowchart TD
     H --> V[VPS Docker Compose]
 ```
 
-The Telegram bot, AI tools, and scheduler all use the same business services. Domain logic must not depend on Telegram, Mistral or SQLAlchemy implementation details. No public application port, FastAPI, webhook, reverse proxy, Redis or message broker is required. Runtime networking is outbound HTTPS to Telegram and Mistral.
+The Telegram bot, AI tools, and scheduler all use the same business services. Domain logic must not depend on Telegram, NaraRouter or SQLAlchemy implementation details. No public application port, FastAPI, webhook, reverse proxy, Redis or message broker is required. Runtime networking is outbound HTTPS to Telegram and NaraRouter.
 
 | Component | Responsibility |
 |---|---|
@@ -252,13 +258,23 @@ PRAGMA busy_timeout = 5000;
 PRAGMA synchronous = FULL;
 ```
 
-Use asynchronous database access, a process-level financial write lock and transactional boundaries. Revalidate under lock immediately before commit. Mark operation confirmed and persist all mutations in the same transaction. Update financial revision on financial changes. Do not hold DB write transactions across Telegram/Mistral network requests. Persist technical update processing and operation creation atomically where possible; use source update uniqueness to make retries safe. Telegram delivery cannot be guaranteed exactly once after ambiguous network failure.
+Use asynchronous database access, a process-level financial write lock and transactional boundaries. Revalidate under lock immediately before commit. Mark operation confirmed and persist all mutations in the same transaction. Update financial revision on financial changes. Do not hold DB write transactions across Telegram/NaraRouter network requests. Persist technical update processing and operation creation atomically where possible; use source update uniqueness to make retries safe. Telegram delivery cannot be guaranteed exactly once after ambiguous network failure.
 
 ## 7. AI orchestration
 
-Use the official Mistral SDK and native function calls. No AI-generated SQL, arbitrary execution or direct database access. Model configuration is replaceable without code changes.
+Use NaraRouter's OpenAI-compatible native function calls over HTTPX. The default endpoint
+is `https://router.bynara.id/v1/chat/completions`, authenticated with an Authorization
+Bearer header. No AI-generated SQL, arbitrary execution or direct database access.
+Model and HTTPS `/v1` base URL configuration are replaceable without code changes.
 
-User configuration update (2026-11-28): use `zai-glm-5-3-flash` with `reasoning_effort="high"` and `temperature=0.6`. Preserve thinking chunks in active-request assistant turns and extract only final text for reply validation. One bounded tools-disabled formatting repair may correct missing/invalid read-tool evidence IDs; the final grounding checks and financial confirmation requirements remain enforced.
+User configuration update (2026-12-08): use `glm-5.3-flash-abliterated` with
+`reasoning_effort="high"` and `temperature=0.6`. Preserve `reasoning_content` in
+active-request assistant turns and extract only final `content` for reply validation.
+One bounded tools-disabled formatting repair may correct missing/invalid read-tool
+evidence IDs; the final grounding checks and financial confirmation requirements remain
+enforced. Reject malformed, empty, truncated or filtered completions. Never fall back to
+the old provider or send its credentials to NaraRouter. Provider errors expose only safe
+status/class metadata. The Mistral SDK is removed from runtime dependencies.
 
 Each request includes system prompt, current local date/time, timezone, currency, last 15 preceding conversational messages, current message, active edit reference if applicable, and approved tool schemas. Financial context is retrieved on demand, not by sending the entire database.
 
@@ -266,7 +282,7 @@ Each request includes system prompt, current local date/time, timezone, currency
 sequenceDiagram
     participant U as User
     participant B as Bot
-    participant A as Mistral agent
+    participant A as NaraRouter agent
     participant S as Backend
     U->>B: Natural language message
     B->>A: Prompt + context + tools
@@ -538,10 +554,11 @@ Commit `.env.example` only. Production `.env` remains on VPS, readable by the de
 ```dotenv
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
-MISTRAL_API_KEY=
-MISTRAL_MODEL=zai-glm-5-3-flash
-MISTRAL_REASONING_EFFORT=high
-MISTRAL_TEMPERATURE=0.6
+NARAROUTER_API_KEY=
+NARAROUTER_BASE_URL=https://router.bynara.id/v1
+NARAROUTER_MODEL=glm-5.3-flash-abliterated
+NARAROUTER_REASONING_EFFORT=high
+NARAROUTER_TEMPERATURE=0.6
 AI_REQUEST_TIMEOUT_SECONDS=30
 AI_MAX_TOOL_ROUNDS=5
 AI_MAX_RETRIES=2
@@ -563,7 +580,7 @@ LOG_LEVEL=INFO
 
 ## 17. Docker and VPS
 
-Linux VPS with Docker Engine, Docker Compose, SSH and persistent disk. One non-root container, no published application ports. Ensure `/data` volume is writable by the container UID. Pin base image and dependencies; use a minimal runtime image and include a meaningful health check (startup/readiness marker plus application loop heartbeat, not Mistral availability).
+Linux VPS with Docker Engine, Docker Compose, SSH and persistent disk. One non-root container, no published application ports. Ensure `/data` volume is writable by the container UID. Pin base image and dependencies; use a minimal runtime image and include a meaningful health check (startup/readiness marker plus application loop heartbeat, not NaraRouter availability).
 
 ```yaml
 services:
@@ -614,7 +631,7 @@ uv run mypy app
 uv run pytest
 ```
 
-Use temporary SQLite databases and mocked Telegram/Mistral clients for local tests. Keep the optional image smoke test available locally. Never expose production records or API credentials to builds. Use pinned trusted GitHub Actions versions. Runtime deployment health checks, migrations and volume preservation remain mandatory.
+Use temporary SQLite databases and mocked Telegram/NaraRouter clients for local tests. Keep the optional image smoke test available locally. Never expose production records or API credentials to builds. Use pinned trusted GitHub Actions versions. Runtime deployment health checks, migrations and volume preservation remain mandatory.
 
 ### 18.2 CD (`.github/workflows/deploy.yml`)
 
@@ -636,7 +653,7 @@ concurrency:
 | VPS_SSH_PRIVATE_KEY | Dedicated SSH key |
 | VPS_KNOWN_HOSTS | Trusted server host key |
 
-Per the user's deployment override, keep Telegram/Mistral secrets in GitHub's production environment and in protected runtime files on the VPS. Only the deployment job receives them. Match the working Wardrobe deployment: use the deployment user's existing rootless Docker endpoint and `/home/deploy/bin/deploy-app personal-finance-assistant deploy`, with normal Docker configuration and a short-lived package-read token logged out on exit. Do not replace DOCKER_CONFIG or assume `/var/run/docker.sock`. Verify SSH host key; do not disable host verification. Restrict deployment permissions and protect main.
+Per the user's deployment override, keep Telegram/NaraRouter secrets in GitHub's production environment and in protected runtime files on the VPS. Only the deployment job receives them. Match the working Wardrobe deployment: use the deployment user's existing rootless Docker endpoint and `/home/deploy/bin/deploy-app personal-finance-assistant deploy`, with normal Docker configuration and a short-lived package-read token logged out on exit. Do not replace DOCKER_CONFIG or assume `/var/run/docker.sock`. Verify SSH host key; do not disable host verification. Restrict deployment permissions and protect main.
 
 ### 18.3 VPS layout
 
@@ -697,7 +714,7 @@ back; a later restart failure cannot undo a successfully committed reset. See
 
 ## 19. Startup and shutdown
 
-Startup: validate config → initialize logging/database → verify migration status → initialize metadata/services → initialize clients → reconstruct financial state → recover latest missed weekly report → start scheduler → register commands → long polling. A temporary Mistral failure must not block deterministic functionality. If Telegram is unavailable, retry delivery/connectivity safely; do not corrupt financial state.
+Startup: validate config → initialize logging/database → verify migration status → initialize metadata/services → initialize clients → reconstruct financial state → recover latest missed weekly report → start scheduler → register commands → long polling. A temporary NaraRouter failure must not block deterministic functionality. If Telegram is unavailable, retry delivery/connectivity safely; do not corrupt financial state.
 
 Shutdown on SIGTERM/SIGINT: stop accepting updates and new jobs, finish or safely cancel in-flight requests, finish/rollback transactions, close clients and database connections, exit within grace period. One active poller/scheduler only.
 
@@ -713,7 +730,7 @@ Shutdown on SIGTERM/SIGINT: stop accepting updates and new jobs, finish or safel
 | Expired pending operation | Explain expiry; prepare new operation if requested |
 | Duplicate callback/update | Return previous outcome or no-op; no duplicated mutation |
 | Stale confirmation | Recalculate and refresh |
-| Mistral transient failure | Bounded retry; notify if unavailable |
+| NaraRouter transient failure | Bounded retry; notify if unavailable |
 | Telegram delivery failure | Log and retry where safe |
 | SQLite busy/write failure | Bounded retry or rollback whole mutation |
 | Invalid tool arguments | Structured validation error, bounded correction |
@@ -729,7 +746,7 @@ During AI outage, direct commands, existing confirmation buttons, monthly closin
 - Non-root container, locked dependencies, minimal workflow permissions.
 - Do not log API keys, bot tokens, complete conversations or raw AI payloads. Log IDs, status, error class and latency.
 - Persist all chat history as requested; protect SQLite and VPS filesystem permissions.
-- Personal financial messages pass through Telegram and Mistral. This is not a fully local or end-to-end private system.
+- Personal financial messages pass through Telegram and NaraRouter. This is not a fully local or end-to-end private system.
 
 Suggested events: application_started, unauthorized_update_ignored, telegram_update_received, ai_request_completed, ai_request_failed, pending_operation_created/confirmed/cancelled/expired, financial_replay_completed, monthly_closing_completed, scheduled_job_completed/failed, notification_failed, application_shutdown.
 
@@ -760,7 +777,7 @@ Unit-test money, validation, funding, replay, closing, dates, summaries, forecas
 | AT-19 | No confirmed expense by 21:00 | Send reminder |
 | AT-20 | Confirmed expense today | Suppress reminder |
 | AT-21 | Unauthorized chat/callback | Ignore |
-| AT-22 | Mistral outage | Direct commands and jobs continue |
+| AT-22 | NaraRouter outage | Direct commands and jobs continue |
 | AT-23 | Redeploy container | SQLite data preserved |
 | AT-24 | Missed weekly report | Latest missed report sent |
 | AT-25 | Report $30 expense | Record €30 |
@@ -783,10 +800,10 @@ Also test calendar year boundaries, DST, leap years, zero-income savings rate, z
 
 | Phase | Deliverables | Completion criterion |
 |---|---|---|
-| 0 — Foundation | Repository, dependencies, config, CI, Mistral smoke test | Passing foundation tests and verified function calling |
+| 0 — Foundation | Repository, dependencies, config, CI, NaraRouter smoke test | Passing foundation tests and verified function calling |
 | 1 — Financial core | Schema, migrations, repositories, funding, replay, closing | All financial invariants tested without AI/Telegram |
 | 2 — Telegram | Auth, commands, pending workflow, edit/cancel/expire | Backend-prepared operations can be confirmed safely |
-| 3 — AI | SDK, prompt, tools, 15-message context | Natural language creation, edit, delete and Q&A work |
+| 3 — AI | API client, prompt, tools, 15-message context | Natural language creation, edit, delete and Q&A work |
 | 4 — Automation | Scheduler, reports, reminders, recovery | Correct local schedules and idempotent closing |
 | 5 — Intelligence | Forecast, toggle, comparisons, insights | All outputs grounded in confirmed records |
 | 6 — Production | Docker, GHCR, CI/CD, VPS deployment, health and docs | Tested main commit deploys without losing data |
@@ -799,7 +816,7 @@ Implement incrementally. Each phase includes automated tests, lint, formatting, 
 # AGENTS.md
 
 Read docs/TECHNICAL_SPEC.md before changing code. It is the authoritative specification.
-Build a single-user Python Telegram finance assistant with Mistral GLM 5.3 Flash, SQLite, aiogram, APScheduler and GitHub Actions/Docker deployment to a VPS.
+Build a single-user Python Telegram finance assistant with NaraRouter GLM 5.3 Flash, SQLite, aiogram, APScheduler and GitHub Actions/Docker deployment to a VPS.
 
 Mandatory constraints:
 1. Backend financial calculations are deterministic; AI only interprets and prepares.
@@ -822,11 +839,17 @@ Suggested initial coding-agent instruction:
 
 ## 25. Engineering assumptions and verification status
 
-User-confirmed choices: single user, unified money with separate logical savings, zero initialization, EUR only, three categories, no budgets, explicit actual transactions, monthly auto-transfer, available-first funding with savings consent, confirmation buttons, one confirmation per message, 24-hour expiry, natural-language editing, historical recalculation, last three completed months forecast with fallback, toggle only above €150, no persistent goals, text only, Python/Mistral/GLM 5.3 Flash/SQLite/VPS, automated reports and observations, last 15 messages sent while retaining all, automatic response language, no export/backups, GitHub CI/CD.
+User-confirmed choices: single user, unified money with separate logical savings, zero initialization, EUR only, three categories, no budgets, explicit actual transactions, monthly auto-transfer, available-first funding with savings consent, confirmation buttons, one confirmation per message, 24-hour expiry, natural-language editing, historical recalculation, last three completed months forecast with fallback, toggle only above €150, no persistent goals, text only, Python/NaraRouter/GLM 5.3 Flash/SQLite/VPS, automated reports and observations, last 15 messages sent while retaining all, automatic response language, no export/backups, GitHub CI/CD.
 
 Engineering defaults not explicitly selected by user: Python 3.12, aiogram long polling, uv, SQLAlchemy/Alembic, APScheduler, Ruff/mypy, GHCR, SSH deployment, full chronological replay with stable same-day ordering, initial partial month excluded from forecasting, deterministic report templates, English and Montenegrin/Serbian initial templates, exclusion default false, no resend of missed monthly notifications but mandatory financial boundary reconstruction. The report cutoff and deployment safety details clarify implementation behavior without expanding scope.
 
-Open verification: exact model identifier and native function calling with the user's Mistral account; compatible SDK and scheduler versions; VPS OS/architecture, credentials, registry access and SSH setup. No code, API smoke test, repository, CI workflow or production deployment has been executed by this specification. The configuration and deployment snippets are illustrative specifications, not tested production scripts.
+The original specification preceded implementation; current implementation evidence is
+recorded in `docs/IMPLEMENTATION.md`. Open verification for the 2026-12-08 migration:
+account access to the selected NaraRouter alias, a live synthetic native-tool round trip,
+and deployment of the migrated image with the new production secret. Existing financial
+schema, data contracts, rootless deployment helper and persistent volume stay compatible.
+The snippets in this specification are illustrative; use the repository scripts and
+`docs/DEPLOYMENT.md` for operations.
 
 ---
 

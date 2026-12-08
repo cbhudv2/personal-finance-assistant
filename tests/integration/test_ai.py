@@ -11,7 +11,7 @@ from app.domain.models import Balances
 from app.services.confirmations import ConfirmationService
 from app.services.interpretation import AIProtocolError, AIUnavailableError
 from tests.fixtures.finance import create_batch, expense, income, record
-from tests.fixtures.mistral import agent_for, calls, final, proposed, tool
+from tests.fixtures.nararouter import agent_for, calls, final, proposed, tool
 from tests.fixtures.telegram import harness
 
 
@@ -44,7 +44,9 @@ async def test_natural_salary_is_only_prepared_then_confirmed_in_telegram(financ
             await client.click(operations[0])
             assert (await financial.reconstruct()).balances == Balances(80000, 0)
             assert len(script.requests) == 2
-            assert all(request["model"] == "zai-glm-5-3-flash" for request in script.requests)
+            assert all(
+                request["model"] == "glm-5.3-flash-abliterated" for request in script.requests
+            )
             assert all(request["reasoning_effort"] == "high" for request in script.requests)
             assert all(request["temperature"] == 0.6 for request in script.requests)
     finally:
@@ -118,7 +120,7 @@ async def test_update_and_delete_require_search_in_this_request(financial):
     assert (await financial.reconstruct()).balances == Balances(1000, 0)
 
 
-async def test_failed_later_tool_or_sdk_request_leaves_no_partial_pending(financial):
+async def test_failed_later_tool_or_provider_request_leaves_no_partial_pending(financial):
     async with agent_for(
         financial,
         [calls(tool("prepare_transactions", {"transactions": [proposed()]})), 503, 503, 503],
@@ -250,6 +252,44 @@ async def test_tool_transcript_stays_in_request_and_answer_requires_evidence(fin
     assert json.loads(transcript[-1]["content"])["available_balance_cents"] == 80000
 
 
+async def test_reasoning_is_preserved_in_active_tool_turns_but_never_used_as_reply(financial):
+    reasoning = "Synthetic internal reasoning, never user-visible history"
+    read_turn = {**calls(tool("get_balance", {}, "balance01")), "reasoning_content": reasoning}
+    reply_turn = {
+        **final("answer", "Available 0 euros.", evidence=("balance01",)),
+        "reasoning_content": reasoning,
+    }
+    async with agent_for(financial, [read_turn, reply_turn]) as (agent, script):
+        result = await agent.respond(1, 1001, "What is my balance?")
+    assert result.reply == "Available 0 euros."
+    assert script.requests[1]["messages"][-2]["reasoning_content"] == reasoning
+    async with financial.unit_of_work() as repo:
+        assert all(
+            reasoning not in message.content for message in await repo.chat_history(1000, 15)
+        )
+
+
+async def test_network_failure_is_bounded_and_logs_no_transport_exception_text(financial, caplog):
+    import logging
+
+    import httpx
+
+    from app.logging_config import MetadataFormatter
+
+    errors = [httpx.ReadTimeout("Private upstream response") for _ in range(3)]
+    async with agent_for(financial, errors) as (agent, script):
+        with caplog.at_level(logging.WARNING, logger="app.ai.agent"):
+            with pytest.raises(AIUnavailableError) as caught:
+                await agent.respond(1, 1001, "Private financial message")
+    assert len(script.requests) == 3 and caught.value.provider_status is None
+    failure = next(record for record in caplog.records if record.msg == "ai_request_failed")
+    output = MetadataFormatter().format(failure)
+    assert "ReadTimeout" in output
+    assert "Private" not in output
+    async with financial.unit_of_work() as repo:
+        assert not await repo.operations() and not await repo.transactions()
+
+
 @pytest.mark.parametrize("evidence", [(), ("get_balance",), ("wrong-id",)])
 async def test_valid_json_with_missing_or_wrong_evidence_gets_one_bounded_repair(
     financial, evidence
@@ -330,7 +370,7 @@ async def test_transient_retry_does_not_repeat_staged_mutations(financial):
     assert len((await financial.get_operation(result.operation_id)).payload.changes) == 1
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 429, 503])
+@pytest.mark.parametrize("status", [400, 401, 402, 403, 404, 408, 413, 415, 429, 500, 503])
 async def test_provider_failure_logs_status_without_messages_keys_or_payloads(
     financial, caplog, status
 ):
@@ -343,7 +383,7 @@ async def test_provider_failure_logs_status_without_messages_keys_or_payloads(
             with pytest.raises(AIUnavailableError) as caught:
                 await agent.respond(1, 1001, "Private financial message never for logs")
     assert caught.value.provider_status == status
-    assert len(script.requests) == (3 if status in {429, 503} else 1)
+    assert len(script.requests) == (3 if status in {408, 429, 500, 503} else 1)
     failures = [record for record in caplog.records if record.msg == "ai_request_failed"]
     output = json.loads(MetadataFormatter().format(failures[-1]))
     assert output["status"] == status

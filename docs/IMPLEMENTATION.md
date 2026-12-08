@@ -679,3 +679,40 @@ Verification: **366 tests passed** in the complete local suite. Ruff lint/format
 Linux-target mypy (including the administrative Python script), Bash syntax checks,
 ShellCheck, Actionlint and git diff whitespace checks passed. Infrastructure tests use
 mocked Docker/SSH; a real container/VPS reset has not been executed locally.
+
+### NaraRouter provider migration (2026-12-08)
+
+The user requested migration from Mistral and selected `glm-5.3-flash-abliterated`.
+The [NaraRouter API documentation](https://router.bynara.id/docs) specifies the
+OpenAI-compatible `/v1/chat/completions` endpoint, Bearer authentication and
+`reasoning_effort`. The default base URL is `https://router.bynara.id/v1`; high reasoning
+and temperature 0.6 remain the selected settings.
+
+The integration now uses the existing HTTPX dependency and small validated wire models.
+The Mistral SDK and its unused transitive dependencies were removed from the locked
+environment. Native tool schemas, request history, tool-call IDs and tool results remain
+explicit. Only visible final content is validated as a reply; `reasoning_content` stays
+in active-request tool transcripts. Empty, malformed, truncated or filtered completions
+fail closed. HTTP redirects are disabled, and retries remain inside the existing overall
+30-second deadline, five-round limit and shared two-retry budget. Provider errors retain
+only safe HTTP status/class metadata for logs and localized Telegram messages.
+
+The deployment workflow and raw runtime-environment writer now use `NARAROUTER_API_KEY`,
+`NARAROUTER_MODEL` and optional `NARAROUTER_BASE_URL`. The production key must be added
+before deploying. Old Mistral credentials are neither accepted as fallback nor uploaded.
+The rootless helper, immutable images, health checks and financial volume stay unchanged.
+No financial schema, data contract, ledger rule or confirmation behavior changed. Normal
+startup still migrates/preserves the existing database; this migration never invokes reset.
+
+Automated verification uses HTTP mocks, including an authenticated native-tool round trip,
+reasoning preservation, malformed replies, non-JSON bodies, redirect refusal, documented
+HTTP failures, bounded network retries, secret redaction, and new runtime settings. Existing
+atomic batch, pending-only preparation, grounding, replay and Telegram confirmation tests
+also pass against the new client. **405 tests passed** in the complete local suite; Ruff
+lint/format, strict Linux-target mypy, Actionlint, Bash syntax, ShellCheck and whitespace
+checks passed. The dependency lock resolved and synced offline.
+
+Live NaraRouter verification remains pending a new local key; no production messages,
+records or credentials were used in automated tests, and no VPS deployment was performed.
+The explicit synthetic smoke and agent-verification commands are available after setting
+the ignored local `.env`; original Mistral smoke results do not certify NaraRouter access.

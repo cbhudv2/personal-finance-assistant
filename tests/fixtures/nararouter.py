@@ -3,11 +3,10 @@ import json
 from contextlib import asynccontextmanager
 
 import httpx
-from mistralai.client import Mistral
 
 from app.ai.agent import FinanceAgent
-from app.ai.client import MistralClient
-from app.config import MistralSettings
+from app.ai.client import NaraRouterClient
+from app.config import NaraRouterSettings
 
 
 def tool(name, arguments, call_id="call00001"):
@@ -44,15 +43,17 @@ def proposed(amount=80000, type="income", description="Salary", day=None, **extr
     return result
 
 
-class ScriptedMistral:
+class ScriptedNaraRouter:
     def __init__(self, responses):
         self.responses = list(responses)
         self.requests = []
 
     async def handle(self, request):
+        assert str(request.url) == "https://router.bynara.id/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer synthetic-api-key"
         self.requests.append(json.loads(request.content))
         if not self.responses:
-            raise AssertionError("Unscripted Mistral request")
+            raise AssertionError("Unscripted NaraRouter request")
         result = self.responses.pop(0)
         if callable(result):
             result = result(self.requests[-1])
@@ -61,13 +62,16 @@ class ScriptedMistral:
         if isinstance(result, Exception):
             raise result
         if isinstance(result, int):
-            return httpx.Response(result, json={"message": "Synthetic API error"})
+            return httpx.Response(
+                result,
+                json={"error": {"type": "synthetic_error", "message": "Synthetic API error"}},
+            )
         return httpx.Response(
             200,
             json={
                 "id": "synthetic",
                 "object": "chat.completion",
-                "model": "zai-glm-5-3-flash",
+                "model": "glm-5.3-flash-abliterated",
                 "created": 0,
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
                 "choices": [
@@ -83,13 +87,11 @@ class ScriptedMistral:
 
 @asynccontextmanager
 async def agent_for(financial, responses, **overrides):
-    script = ScriptedMistral(responses)
-    values = {"mistral_api_key": "synthetic-api-key", **overrides}
-    settings = MistralSettings(_env_file=None, **values)
+    script = ScriptedNaraRouter(responses)
+    values = {"nararouter_api_key": "synthetic-api-key", **overrides}
+    settings = NaraRouterSettings(_env_file=None, **values)
     async with httpx.AsyncClient(transport=httpx.MockTransport(script.handle)) as http:
-        wrapper = MistralClient(
-            settings, Mistral(api_key="synthetic-api-key", async_client=http, retry_config=None)
-        )
+        wrapper = NaraRouterClient(settings, http)
         try:
             yield FinanceAgent(wrapper, financial), script
         finally:

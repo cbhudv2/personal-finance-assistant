@@ -1,1 +1,1 @@
-"""Mistral integration boundary; production orchestration arrives in Phase 3."""
+"""NaraRouter integration and bounded native function-calling orchestration."""

@@ -108,7 +108,7 @@ async def test_runtime_registers_commands_and_closes_resources_on_exit(
     client = harness(ConfirmationService(database.transaction, database.financial_lock))
     settings = Settings(
         _env_file=None,
-        mistral_api_key="synthetic",
+        nararouter_api_key="synthetic",
         telegram_bot_token="123456:synthetic-token",
         telegram_chat_id=OWNER,
         database_url=database_url,

@@ -4,7 +4,7 @@ from aiogram.methods import SendMessage
 
 from app.services.confirmations import ConfirmationService
 from tests.fixtures.finance import create_batch, expense, income, record
-from tests.fixtures.mistral import agent_for, final
+from tests.fixtures.nararouter import agent_for, final
 from tests.fixtures.telegram import harness
 
 

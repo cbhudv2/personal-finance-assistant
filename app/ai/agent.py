@@ -6,13 +6,11 @@ import logging
 from time import monotonic
 
 import httpx
-from mistralai.client.errors import MistralError
-from mistralai.client.models import AssistantMessage, SystemMessage, TextChunk, ToolMessage
-from mistralai.client.models.chatcompletionrequest import ChatCompletionRequestMessage
 from pydantic import ValidationError
 
-from app.ai.client import MistralClient
+from app.ai.client import NaraRouterClient
 from app.ai.context import build_context
+from app.ai.messages import AssistantMessage, ChatMessage, SystemMessage, ToolMessage
 from app.ai.schemas import FinalReply
 from app.ai.tools import ToolSession, encode_json
 from app.services.confirmations import ConfirmationService
@@ -24,23 +22,18 @@ logger = logging.getLogger(__name__)
 
 
 class FinanceAgent:
-    def __init__(self, client: MistralClient, financial: ConfirmationService) -> None:
+    def __init__(self, client: NaraRouterClient, financial: ConfirmationService) -> None:
         self.client, self.financial = client, financial
         self.conversations = ConversationService(financial)
 
     @staticmethod
     def _text(message: AssistantMessage) -> str:
-        body = message.content
-        return (
-            body
-            if isinstance(body, str)
-            else "".join(item.text for item in body or [] if isinstance(item, TextChunk))
-        )
+        return message.content or ""
 
     async def _final_reply(
         self,
         assistant: AssistantMessage,
-        messages: list[ChatCompletionRequestMessage],
+        messages: list[ChatMessage],
         retries: list[int],
         evidence: set[str],
     ) -> FinalReply:
@@ -77,13 +70,13 @@ class FinanceAgent:
         return FinalReply.model_validate_json(self._text(formatted))
 
     async def _complete(
-        self, messages: list[ChatCompletionRequestMessage], retries: list[int], *, final_only: bool
+        self, messages: list[ChatMessage], retries: list[int], *, final_only: bool
     ) -> AssistantMessage:
         while True:
             try:
                 return await self.client.complete(messages, final_only=final_only)
-            except (httpx.RequestError, MistralError) as error:
-                transient = isinstance(error, httpx.RequestError) or error.status_code in {
+            except (httpx.RequestError, httpx.HTTPStatusError) as error:
+                transient = isinstance(error, httpx.RequestError) or error.response.status_code in {
                     408,
                     429,
                     500,
@@ -94,8 +87,8 @@ class FinanceAgent:
                 if not transient or retries[0] >= self.client.settings.ai_max_retries:
                     raise AIUnavailableError(
                         "The language service is unavailable.",
-                        provider_status=error.status_code
-                        if isinstance(error, MistralError)
+                        provider_status=error.response.status_code
+                        if isinstance(error, httpx.HTTPStatusError)
                         else None,
                         provider_error_class=type(error).__name__,
                     ) from None
@@ -180,7 +173,5 @@ class FinanceAgent:
                 else:
                     result = await tools.execute(call.id, call.function.name, args)
                     cache[call.id] = (call.function.name, canonical, result)
-                messages.append(
-                    ToolMessage(tool_call_id=call.id, name=call.function.name, content=result)
-                )
+                messages.append(ToolMessage(tool_call_id=call.id, content=result))
         raise AIProtocolError("The tool execution budget was exceeded.")

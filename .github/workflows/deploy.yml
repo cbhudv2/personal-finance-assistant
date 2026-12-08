@@ -68,7 +68,8 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-          MISTRAL_MODEL: ${{ secrets.MISTRAL_MODEL || vars.MISTRAL_MODEL }}
+          NARAROUTER_API_KEY: ${{ secrets.NARAROUTER_API_KEY }}
+          NARAROUTER_BASE_URL: ${{ vars.NARAROUTER_BASE_URL }}
+          NARAROUTER_MODEL: ${{ secrets.NARAROUTER_MODEL || vars.NARAROUTER_MODEL }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/upload-deploy.sh

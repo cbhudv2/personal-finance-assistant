@@ -66,7 +66,7 @@ async def execute(mode):
             await entrypoint.run(
                 Settings(
                     _env_file=None,
-                    mistral_api_key="synthetic",
+                    nararouter_api_key="synthetic",
                     telegram_bot_token="123456:synthetic-token",
                     telegram_chat_id=OWNER,
                 )

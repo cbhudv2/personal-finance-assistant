@@ -29,20 +29,30 @@ Create the **production** environment in GitHub Settings → Environments and se
 | `VPS_KNOWN_HOSTS` | Independently verified SSH host-key line |
 | `TELEGRAM_BOT_TOKEN` | Finance bot's token |
 | `TELEGRAM_CHAT_ID` | Your positive private Telegram chat ID, not the bot ID |
-| `MISTRAL_API_KEY` | Mistral API key |
+| `NARAROUTER_API_KEY` | NaraRouter API key |
 
-Optional: `VPS_PORT` (22 by default), `MISTRAL_MODEL` (`zai-glm-5-3-flash` by default).
-The generated environment explicitly sets `MISTRAL_REASONING_EFFORT=high` and
-`MISTRAL_TEMPERATURE=0.6`; no new GitHub secrets are required for these settings.
+Optional: `VPS_PORT` (22 by default), `NARAROUTER_MODEL` (`glm-5.3-flash-abliterated` by default).
+The generated environment explicitly sets `NARAROUTER_REASONING_EFFORT=high` and
+`NARAROUTER_TEMPERATURE=0.6`; no new GitHub secrets are required for these settings.
 The Wardrobe example's environment variables `VPS_HOST`/`VPS_USER` remain supported as
-fallbacks; `VPS_PORT` and `MISTRAL_MODEL` can also be variables. Secrets take precedence.
+fallbacks; `VPS_PORT` and `NARAROUTER_MODEL` can also be variables. Secrets take precedence.
 `GITHUB_TOKEN` is supplied automatically for GHCR publication and package-read login.
 If the package existed outside this repository, grant this repository access to it.
 
 Protect main and restrict the production environment to main. Commit/push the changes to
 start deployment; re-running a failed main workflow creates another deployment attempt.
-No new secrets, Docker group membership, rootful Docker service or helper installation
-are needed if the same account already deploys Wardrobe successfully.
+The existing SSH infrastructure secrets and Wardrobe helper are reused. For the AI
+provider migration, add **NARAROUTER_API_KEY** to the **production** environment before
+pushing these changes. Existing `MISTRAL_API_KEY`/`MISTRAL_MODEL` values are ignored and
+are not transferred. No Docker group membership, rootful Docker service or helper
+installation is needed if the same account already deploys Wardrobe successfully.
+
+The OpenAI-compatible API base URL defaults to `https://router.bynara.id/v1`; only set
+the optional `NARAROUTER_BASE_URL` GitHub environment variable if the endpoint changes.
+`NARAROUTER_MODEL` may be a secret or variable, with the selected
+`glm-5.3-flash-abliterated` alias as the default. Check account access with the explicit
+synthetic `python -m app.ai.smoke` command locally after configuring the ignored `.env`.
+The provider migration requires no database migration, reset or volume change.
 
 ## VPS layout and Docker endpoint
 
@@ -109,7 +119,7 @@ continues to require an explicit `alembic upgrade head`.
 The adapter uses a server-side deployment flock, invokes the helper and verifies the
 requested image's Docker health for up to 120 seconds under normal daemon response times.
 Readiness starts after recovery/scheduler/command setup; an event-loop heartbeat updates
-every ten seconds and expires after 45. Health has no Mistral availability dependency.
+every ten seconds and expires after 45. Health has no NaraRouter availability dependency.
 
 Only a healthy deployment updates `release.env`. If a newly created replacement fails,
 the adapter invokes the helper's volume-preserving `down` action and reports failure.

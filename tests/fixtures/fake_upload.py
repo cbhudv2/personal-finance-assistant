@@ -13,7 +13,7 @@ if command == "rsync":
     bundle = Path(arguments[-2])
     assert (bundle / "compose.yaml").exists() and (bundle / "deploy.sh").exists()
     values = dict(line.split("=", 1) for line in (bundle / ".env").read_text().splitlines())
-    assert values["MISTRAL_API_KEY"] == os.environ["MISTRAL_API_KEY"]
+    assert values["NARAROUTER_API_KEY"] == os.environ["NARAROUTER_API_KEY"]
     assert values["APP_IMAGE"] == os.environ["IMAGE_REF"]
     assert values["IMAGE_TAG"] == os.environ["GITHUB_SHA"]
     assert arguments[-1].endswith("/srv/apps/personal-finance-assistant/")

@@ -110,7 +110,7 @@ def test_proposed_transactions_reject_unsafe_or_invalid_fields(changes):
 
 
 def test_native_registry_contains_only_implemented_preparation_and_read_tools():
-    names = {item.function.name for item in native_tools()}
+    names = {item["function"]["name"] for item in native_tools()}
     assert names == set(ARGUMENT_SCHEMAS)
     assert not names & {
         "confirm",

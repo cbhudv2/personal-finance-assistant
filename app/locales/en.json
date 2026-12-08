@@ -6,7 +6,7 @@
   "editing_live": "Describe the changes you want to make to this proposal. I will show an updated confirmation before saving.",
   "help_live": "/balance — available, savings and total\n/today — today's transactions\n/week — current week spending\n/month — current month summary\n/help — help\nDescribe actual income or expenses, request edits/deletions, compare periods, ask about spending or estimate when your savings can cover a purchase. Every financial change requires a confirmation button. Select Edit on a proposal to describe corrections. Reports arrive monthly and weekly; daily reminders arrive when no expenses are recorded. Purchase forecasts use historical savings pace and are not guarantees.",
   "daily_reminder": "Hey, did you spend any money today?",
-  "ai_provider_failure": "The Mistral request failed (HTTP {status}). For 401/403, check the API key and account access; for 429, check quota or retry later. Your financial records are safe. Commands and existing confirmation buttons still work.",
+  "ai_provider_failure": "The NaraRouter request failed (HTTP {status}). For 401/403, check the API key and account access; for 429, check quota or retry later. Your financial records are safe. Commands and existing confirmation buttons still work.",
   "insights_heading": "Spending observations",
   "category_change_observation": "{category}: {previous} → {current}; change {delta} ({percent}) versus {start}–{end}.",
   "savings_change_observation": "Net savings: {previous} → {current}; change {delta} versus {start}–{end}.",

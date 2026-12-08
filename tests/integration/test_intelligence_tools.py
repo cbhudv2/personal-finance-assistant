@@ -11,7 +11,7 @@ from app.services.intelligence_contracts import PurchaseForecast
 from app.services.queries import QueryService, SummaryQuery
 from app.services.scheduled import JobType
 from tests.fixtures.finance import create_batch, expense, income, record
-from tests.fixtures.mistral import agent_for, calls, final, tool
+from tests.fixtures.nararouter import agent_for, calls, final, tool
 from tests.fixtures.telegram import harness
 
 

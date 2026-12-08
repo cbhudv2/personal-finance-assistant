@@ -1,4 +1,4 @@
-"""Automated tests must never reach real Telegram or Mistral services."""
+"""Automated tests must never reach real Telegram or NaraRouter services."""
 
 import socket
 

@@ -53,7 +53,7 @@ def test_real_upload_script_protects_files_uses_strict_ssh_and_cleans_runner(tmp
         + "7" * 64,
         "TELEGRAM_BOT_TOKEN": "123456:synthetic-bot-token",
         "TELEGRAM_CHAT_ID": "12345",
-        "MISTRAL_API_KEY": "synthetic-$key'with#literal=characters",
+        "NARAROUTER_API_KEY": "synthetic-$key'with#literal=characters",
     }
     bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"
     result = subprocess.run(
@@ -66,7 +66,7 @@ def test_real_upload_script_protects_files_uses_strict_ssh_and_cleans_runner(tmp
     )
     assert (result.returncode == 0) == (scenario == "success"), result.stderr
     assert not list(temporary.iterdir())
-    for key in ("GHCR_TOKEN", "TELEGRAM_BOT_TOKEN", "MISTRAL_API_KEY", "VPS_SSH_PRIVATE_KEY"):
+    for key in ("GHCR_TOKEN", "TELEGRAM_BOT_TOKEN", "NARAROUTER_API_KEY", "VPS_SSH_PRIVATE_KEY"):
         assert environment[key] not in result.stdout + result.stderr
     calls = [
         json.loads(line) for line in Path(environment["UPLOAD_CALLS"]).read_text().splitlines()

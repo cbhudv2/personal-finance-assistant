@@ -1,9 +1,7 @@
 import json
 from datetime import datetime
 
-from mistralai.client.models import AssistantMessage, SystemMessage, UserMessage
-from mistralai.client.models.chatcompletionrequest import ChatCompletionRequestMessage
-
+from app.ai.messages import AssistantMessage, ChatMessage, SystemMessage, UserMessage
 from app.ai.prompts import BASE_PROMPT
 from app.services.contracts import IncomingContext, PendingOperation
 from app.services.transactions import LOCAL_TIMEZONE
@@ -11,7 +9,7 @@ from app.services.transactions import LOCAL_TIMEZONE
 
 def build_context(
     incoming: IncomingContext, now: datetime, active: PendingOperation | None, language: str
-) -> list[ChatCompletionRequestMessage]:
+) -> list[ChatMessage]:
     metadata = {
         "request_local_datetime": now.astimezone(LOCAL_TIMEZONE).isoformat(),
         "timezone": "Europe/Podgorica",
@@ -26,7 +24,7 @@ def build_context(
         if active
         else None,
     }
-    messages: list[ChatCompletionRequestMessage] = [
+    messages: list[ChatMessage] = [
         SystemMessage(content=BASE_PROMPT + "\nRequest context:\n" + json.dumps(metadata))
     ]
     for message in incoming.history:
