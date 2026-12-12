@@ -730,3 +730,97 @@ were required. Model selection does not certify account credits or free-quota el
 Verification: **405 tests passed** in the complete local suite. Ruff lint/format, strict
 Linux-target mypy and diff whitespace checks passed. No live API request or VPS deployment
 was performed for this configuration change.
+
+### Explicit model access/billing probes (2026-12-08)
+
+The user requested a small script using the local `.env` key to test `auto/bynara`,
+`deepseek-v4.1-flash`, `deepseek-v4-flash` and `deepseek-v4-pro`. The standalone
+`python -m scripts.probe_nararouter_models` command sends one tiny synthetic completion
+per alias, with no retries, a 32-token output cap and reasoning disabled. It never opens
+the finance database or sends Telegram messages, and normal application configuration
+is unchanged. The documented free MCP `get_balance` read provides optional before/after
+account totals. Missing/invalid metadata is unknown, never zero by default. Only deltas
+are printed, along with HTTP status, safe error type, token counts and any reported cost;
+raw response text, API keys and exception bodies are omitted. Zero reported cost applies
+only to that request, and unchanged account totals do not establish permanent free access.
+Settlement timing and concurrent clients can affect account-level evidence. HTTP 402 is
+reported as credits required, rather than inferred universal model pricing.
+
+All four live probes were attempted using the local key with normal TLS verification.
+They returned connection failures before any HTTP response; separate unauthenticated
+certificate inspection found a certificate issued by `Whalebone / Sinkhole`, indicating
+network security interception. No model-access or billing classification was established.
+The script retains certificate verification and does not bypass the filter. Run it on an
+authorized network where the domain is reachable to obtain provider results.
+
+Mocked tests cover all four aliases, absent/zero/positive cost, safe HTTP failures without
+retries, connection failures, malformed responses, optional MCP metadata and secret
+redaction. **439 tests passed** in the complete local suite, with Ruff lint/format,
+strict Linux-target mypy (including the probe/reset scripts), and diff whitespace checks
+passing. The live probe remains blocked by the external network filter described above.
+
+Follow-up verification used Windows `curl.exe` against the exact documented URL with
+Bearer authentication and only `model` plus a single `Hello` user message in the JSON
+body. Each of the same four aliases was attempted once. Credentials were supplied through
+curl configuration on stdin, not command arguments. All four returned curl exit 60,
+`SEC_E_UNTRUSTED_ROOT`, with no HTTP response. This independently reproduces the TLS
+connection failure using the operator's minimal example; no model or billing verdict
+can be drawn. Certificate validation remained enabled.
+
+After the user enabled a device-wide VPN and requested another attempt, all four exact
+minimal curl calls reached NaraRouter with certificate verification enabled. Results:
+`auto/bynara` returned 404/not_found; `deepseek-v4.1-flash` returned 402/payment_required;
+`deepseek-v4-flash` and `deepseek-v4-pro` returned 429/rate_limited. One additional minimal
+diagnostic call per 429 model established that both gateway rejection messages explicitly
+said insufficient credits. No completion was returned by any of these attempts.
+
+Read-only catalog/balance queries succeeded. The three DeepSeek aliases publish positive
+PAYG input/output rates, `payg_enabled=true` and `free_for_paid=false`. The account reported
+zero held and available credits. These are observations about the current account/catalog,
+not a guarantee about future pricing or universal free entitlements.
+
+The probe now uses the exact minimal model/messages Hello body requested by the user;
+provider defaults apply instead of the earlier explicit output/reasoning settings. It
+also reads the public pricing catalog and handles the MCP response's observed `balance`
+field as well as `total`. Published pricing remains distinct from request cost and account
+balance deltas. No account credentials, financial data, selected application model or
+production request settings were changed. Tests cover the minimal payload, observed
+balance shapes and public pricing parsing without authentication or inferred entitlement.
+
+Verification after this correction: **445 tests passed** in the complete local suite;
+Ruff lint/format, strict Linux-target mypy and diff whitespace checks passed.
+
+### Cloudflare Workers AI migration (2026-12-12)
+
+The user selected `@cf/zai-org/glm-4.7-flash` on Cloudflare Workers AI. Current official
+[OpenAI compatibility documentation](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)
+and the [model schema](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/sync-input.json)
+were reviewed. The existing HTTPX integration now calls the account-scoped Chat Completions
+endpoint on `api.cloudflare.com` using a Bearer token. A validated 32-character hexadecimal
+account ID determines the URL; arbitrary endpoint overrides cannot redirect credentials.
+
+The model's documented thinking controls replace NaraRouter's reasoning-effort setting:
+`enable_thinking=true`, `clear_thinking=false`, with temperature 0.6 and
+`max_completion_tokens=8192`. Native tool schemas, strict response validation, evidence
+grounding, the overall 30-second deadline, five tool rounds and two shared transient
+retries remain. Provider status/class metadata is safe to display/log; response bodies,
+tokens and conversations are omitted. No financial service, schema, data contract or
+Telegram confirmation rule changed.
+
+Production environment generation and GitHub deployment now require `CLOUDFLARE_API_KEY`
+and `CLOUDFLARE_ACCOUNT_ID`; `CLOUDFLARE_MODEL` is optional and defaults to the selected
+model. The token needs Workers AI Read/Edit permissions. The existing rootless VPS helper,
+health checks, migrations and named financial volume are unchanged. Old provider secrets
+are not uploaded. The previously requested NaraRouter model probe remains an independent,
+explicitly invoked legacy utility with its own settings, outside the production client.
+
+Live verification used the ignored local Cloudflare credentials and synthetic inputs only.
+The two-request native function-calling smoke check passed. The full agent check used a
+separate temporary SQLite ledger: a $30 groceries message prepared a EUR 3000-cent expense
+while confirmed balances stayed unchanged. Neither check sent Telegram messages or used
+production financial records. No VPS deployment was performed.
+
+Local verification: **450 tests passed** in the complete suite, including the migrated
+finance/Telegram tests, account-ID validation, secret transfer/exclusion, Cloudflare wire
+format and safe rejection of invalid responses. Ruff lint/format and strict Linux-target
+mypy passed. GitHub remains build/publish/deploy only; no hosted quality gate was added.

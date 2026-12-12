@@ -9,17 +9,22 @@ from pathlib import Path
 def write_environment(path: Path, source: dict[str, str]) -> None:
     values = {
         key: source.get(key, "")
-        for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "NARAROUTER_API_KEY")
+        for key in (
+            "TELEGRAM_BOT_TOKEN",
+            "TELEGRAM_CHAT_ID",
+            "CLOUDFLARE_API_KEY",
+            "CLOUDFLARE_ACCOUNT_ID",
+        )
     }
     if any(not value.strip() for value in values.values()):
         raise ValueError("Required runtime secret is missing")
+    if not re.fullmatch(r"[a-fA-F0-9]{32}", values["CLOUDFLARE_ACCOUNT_ID"]):
+        raise ValueError("A valid Cloudflare account ID is required")
     values.update(
         {
-            "NARAROUTER_BASE_URL": source.get("NARAROUTER_BASE_URL")
-            or "https://router.bynara.id/v1",
-            "NARAROUTER_MODEL": source.get("NARAROUTER_MODEL") or "deepseek-v4-pro",
-            "NARAROUTER_REASONING_EFFORT": "high",
-            "NARAROUTER_TEMPERATURE": "0.6",
+            "CLOUDFLARE_MODEL": source.get("CLOUDFLARE_MODEL") or "@cf/zai-org/glm-4.7-flash",
+            "CLOUDFLARE_ENABLE_THINKING": "true",
+            "CLOUDFLARE_TEMPERATURE": "0.6",
             "APP_ENV": "production",
             "DATABASE_URL": "sqlite+aiosqlite:////data/finance.db",
             "TIMEZONE": "Europe/Podgorica",

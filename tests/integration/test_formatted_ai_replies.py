@@ -3,8 +3,8 @@ from dataclasses import replace
 from aiogram.methods import SendMessage
 
 from app.services.confirmations import ConfirmationService
+from tests.fixtures.cloudflare import agent_for, final
 from tests.fixtures.finance import create_batch, expense, income, record
-from tests.fixtures.nararouter import agent_for, final
 from tests.fixtures.telegram import harness
 
 

@@ -17,7 +17,8 @@ def settings(url):
     return Settings(
         _env_file=None,
         database_url=url,
-        nararouter_api_key="synthetic",
+        cloudflare_account_id="a" * 32,
+        cloudflare_api_key="synthetic",
         telegram_bot_token="123456:synthetic",
         telegram_chat_id=12345,
     )

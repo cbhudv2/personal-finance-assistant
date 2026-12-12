@@ -10,8 +10,8 @@ from app.domain.exceptions import InsufficientFundsError
 from app.domain.models import Balances
 from app.services.confirmations import ConfirmationService
 from app.services.interpretation import AIProtocolError, AIUnavailableError
+from tests.fixtures.cloudflare import agent_for, calls, final, proposed, tool
 from tests.fixtures.finance import create_batch, expense, income, record
-from tests.fixtures.nararouter import agent_for, calls, final, proposed, tool
 from tests.fixtures.telegram import harness
 
 
@@ -44,8 +44,13 @@ async def test_natural_salary_is_only_prepared_then_confirmed_in_telegram(financ
             await client.click(operations[0])
             assert (await financial.reconstruct()).balances == Balances(80000, 0)
             assert len(script.requests) == 2
-            assert all(request["model"] == "deepseek-v4-pro" for request in script.requests)
-            assert all(request["reasoning_effort"] == "high" for request in script.requests)
+            assert all(
+                request["model"] == "@cf/zai-org/glm-4.7-flash" for request in script.requests
+            )
+            assert all(
+                request["chat_template_kwargs"]["enable_thinking"] is True
+                for request in script.requests
+            )
             assert all(request["temperature"] == 0.6 for request in script.requests)
     finally:
         await client.bot.session.close()

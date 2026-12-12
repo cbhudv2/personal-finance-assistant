@@ -5,8 +5,8 @@ import pytest
 
 from app.domain.models import Balances
 from app.services.confirmations import ConfirmationService
+from tests.fixtures.cloudflare import agent_for, calls, final, proposed, tool
 from tests.fixtures.finance import create_batch, income
-from tests.fixtures.nararouter import agent_for, calls, final, proposed, tool
 from tests.fixtures.telegram import harness
 
 

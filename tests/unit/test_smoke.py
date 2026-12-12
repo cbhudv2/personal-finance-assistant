@@ -5,16 +5,16 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.ai.client import NaraRouterClient
+from app.ai.client import CloudflareClient
 from app.ai.smoke import VERIFICATION_CODE, SmokeVerificationError, verify_function_calling
-from app.config import NaraRouterSettings
+from app.config import CloudflareSettings
 
 
 def response(message):
     return {
         "id": "synthetic-response",
         "object": "chat.completion",
-        "model": "deepseek-v4-pro",
+        "model": "@cf/zai-org/glm-4.7-flash",
         "created": 0,
         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
@@ -53,11 +53,14 @@ async def exercise(first=None, final=None, status_code=200, deadline_seconds=30,
         )
         return httpx.Response(200, json=response(message))
 
-    settings = NaraRouterSettings(
-        _env_file=None, nararouter_api_key="synthetic", ai_request_timeout_seconds=deadline_seconds
+    settings = CloudflareSettings(
+        _env_file=None,
+        cloudflare_account_id="a" * 32,
+        cloudflare_api_key="synthetic",
+        ai_request_timeout_seconds=deadline_seconds,
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        client = NaraRouterClient(settings, http)
+        client = CloudflareClient(settings, http)
         await verify_function_calling(client)
     return requests
 
@@ -65,8 +68,8 @@ async def exercise(first=None, final=None, status_code=200, deadline_seconds=30,
 async def test_native_round_trip_uses_gateway_and_links_tool_result():
     requests = await exercise()
     assert len(requests) == 2
-    assert requests[0]["model"] == "deepseek-v4-pro"
-    assert all(request["reasoning_effort"] == "high" for request in requests)
+    assert requests[0]["model"] == "@cf/zai-org/glm-4.7-flash"
+    assert all(request["chat_template_kwargs"]["enable_thinking"] is True for request in requests)
     assert all(request["temperature"] == 0.6 for request in requests)
     assert requests[0]["tools"][0]["function"]["parameters"]["additionalProperties"] is False
     tool_message = requests[1]["messages"][-1]

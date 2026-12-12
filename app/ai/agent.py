@@ -8,7 +8,7 @@ from time import monotonic
 import httpx
 from pydantic import ValidationError
 
-from app.ai.client import NaraRouterClient
+from app.ai.client import CloudflareClient
 from app.ai.context import build_context
 from app.ai.messages import AssistantMessage, ChatMessage, SystemMessage, ToolMessage
 from app.ai.schemas import FinalReply
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class FinanceAgent:
-    def __init__(self, client: NaraRouterClient, financial: ConfirmationService) -> None:
+    def __init__(self, client: CloudflareClient, financial: ConfirmationService) -> None:
         self.client, self.financial = client, financial
         self.conversations = ConversationService(financial)
 

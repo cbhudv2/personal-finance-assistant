@@ -1,4 +1,4 @@
-"""Explicit, synthetic verification of NaraRouter native function calling."""
+"""Explicit, synthetic verification of Cloudflare native function calling."""
 
 import asyncio
 import json
@@ -7,9 +7,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.ai.client import NaraRouterClient
+from app.ai.client import CloudflareClient
 from app.ai.messages import ChatMessage, SystemMessage, ToolMessage, UserMessage
-from app.config import NaraRouterSettings
+from app.config import CloudflareSettings
 from app.logging_config import configure_logging
 
 VERIFICATION_CODE = "PFA_PHASE0_VERIFIED"
@@ -24,7 +24,7 @@ class SmokeVerificationError(Exception):
     """The model did not complete the required function-calling exchange."""
 
 
-async def verify_function_calling(client: NaraRouterClient) -> None:
+async def verify_function_calling(client: CloudflareClient) -> None:
     """Two bounded requests, one allowlisted function, no financial records."""
     tool = {
         "type": "function",
@@ -65,19 +65,19 @@ async def verify_function_calling(client: NaraRouterClient) -> None:
 async def run_live_smoke() -> int:
     configure_logging()
     logger = logging.getLogger(__name__)
-    client: NaraRouterClient | None = None
+    client: CloudflareClient | None = None
     try:
-        client = NaraRouterClient(NaraRouterSettings())
+        client = CloudflareClient(CloudflareSettings())
         await verify_function_calling(client)
     except Exception as error:
         # Exception strings can contain credentials or API payloads. Print the class only.
-        logger.error("nararouter_smoke_failed", extra={"error_class": type(error).__name__})
-        print("FAIL: live NaraRouter function-calling verification did not complete.")
+        logger.error("cloudflare_smoke_failed", extra={"error_class": type(error).__name__})
+        print("FAIL: live Cloudflare function-calling verification did not complete.")
         return 1
     finally:
         if client is not None:
             await client.close()
-    logger.info("nararouter_smoke_passed")
+    logger.info("cloudflare_smoke_passed")
     print("PASS: native function call, strict arguments, tool result and grounded final response.")
     return 0
 

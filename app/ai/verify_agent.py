@@ -9,8 +9,8 @@ from alembic import command
 from alembic.config import Config
 
 from app.ai.agent import FinanceAgent
-from app.ai.client import NaraRouterClient
-from app.config import NaraRouterSettings
+from app.ai.client import CloudflareClient
+from app.config import CloudflareSettings
 from app.database.connection import Database
 from app.domain.enums import OperationType, TransactionType
 from app.domain.models import TransactionDraft
@@ -23,7 +23,7 @@ from app.services.transactions import LOCAL_TIMEZONE
 
 async def verify(url: str) -> None:
     database = Database(url)
-    client: NaraRouterClient | None = None
+    client: CloudflareClient | None = None
     try:
         financial = ConfirmationService(database.transaction, database.financial_lock)
         await financial.reconstruct()
@@ -41,7 +41,7 @@ async def verify(url: str) -> None:
             )
         )
         await financial.confirm(seed.id, seed.version)
-        client = NaraRouterClient(NaraRouterSettings())
+        client = CloudflareClient(CloudflareSettings())
         result = await FinanceAgent(client, financial).respond(
             1, 1, "I spent $30 on groceries today."
         )

@@ -2,9 +2,9 @@
 
 ## Project purpose
 
-Build a single-user AI personal finance assistant that communicates through Telegram and uses NaraRouter's `deepseek-v4-pro` model for natural language understanding.
+Build a single-user AI personal finance assistant that communicates through Telegram and uses Cloudflare's `@cf/zai-org/glm-4.7-flash` model for natural language understanding.
 
-The application is a Python modular monolith using SQLite, aiogram, NaraRouter's OpenAI-compatible Chat Completions API with native function calling, HTTPX and APScheduler. It is deployed to a Linux VPS using Docker Compose and GitHub Actions CI/CD.
+The application is a Python modular monolith using SQLite, aiogram, Cloudflare's OpenAI-compatible Chat Completions API with native function calling, HTTPX and APScheduler. It is deployed to a Linux VPS using Docker Compose and GitHub Actions CI/CD.
 
 ## Source of truth
 
@@ -45,7 +45,7 @@ Before completing a phase:
 
 Use mocked external APIs in automated tests.
 
-Keep business logic independent from Telegram and NaraRouter.
+Keep business logic independent from Telegram and Cloudflare.
 
 Never commit production secrets.
 

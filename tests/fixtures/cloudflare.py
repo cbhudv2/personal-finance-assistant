@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 import httpx
 
 from app.ai.agent import FinanceAgent
-from app.ai.client import NaraRouterClient
-from app.config import NaraRouterSettings
+from app.ai.client import CloudflareClient
+from app.config import CloudflareSettings
 
 
 def tool(name, arguments, call_id="call00001"):
@@ -43,17 +43,20 @@ def proposed(amount=80000, type="income", description="Salary", day=None, **extr
     return result
 
 
-class ScriptedNaraRouter:
+class ScriptedCloudflare:
     def __init__(self, responses):
         self.responses = list(responses)
         self.requests = []
 
     async def handle(self, request):
-        assert str(request.url) == "https://router.bynara.id/v1/chat/completions"
+        assert (
+            str(request.url)
+            == "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/ai/v1/chat/completions"
+        )
         assert request.headers["Authorization"] == "Bearer synthetic-api-key"
         self.requests.append(json.loads(request.content))
         if not self.responses:
-            raise AssertionError("Unscripted NaraRouter request")
+            raise AssertionError("Unscripted Cloudflare request")
         result = self.responses.pop(0)
         if callable(result):
             result = result(self.requests[-1])
@@ -71,7 +74,7 @@ class ScriptedNaraRouter:
             json={
                 "id": "synthetic",
                 "object": "chat.completion",
-                "model": "deepseek-v4-pro",
+                "model": "@cf/zai-org/glm-4.7-flash",
                 "created": 0,
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
                 "choices": [
@@ -87,11 +90,15 @@ class ScriptedNaraRouter:
 
 @asynccontextmanager
 async def agent_for(financial, responses, **overrides):
-    script = ScriptedNaraRouter(responses)
-    values = {"nararouter_api_key": "synthetic-api-key", **overrides}
-    settings = NaraRouterSettings(_env_file=None, **values)
+    script = ScriptedCloudflare(responses)
+    values = {
+        "cloudflare_account_id": "a" * 32,
+        "cloudflare_api_key": "synthetic-api-key",
+        **overrides,
+    }
+    settings = CloudflareSettings(_env_file=None, **values)
     async with httpx.AsyncClient(transport=httpx.MockTransport(script.handle)) as http:
-        wrapper = NaraRouterClient(settings, http)
+        wrapper = CloudflareClient(settings, http)
         try:
             yield FinanceAgent(wrapper, financial), script
         finally:

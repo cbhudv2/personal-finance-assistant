@@ -22,37 +22,63 @@ and Python directories can be selected with `UV_CACHE_DIR=.cache/uv` and
 `UV_PYTHON_INSTALL_DIR=.tools/python` (use absolute paths).
 
 Copy `.env.example` to `.env` and populate required settings locally. Never commit `.env`
-or paste secrets into issue reports. The standalone API check needs only `NARAROUTER_API_KEY`:
+or paste secrets into issue reports. The standalone API check needs `CLOUDFLARE_API_KEY`
+and `CLOUDFLARE_ACCOUNT_ID`:
 
 ```sh
 uv run python -m app.ai.smoke
 ```
 
-This explicitly invoked command makes two synthetic NaraRouter requests and prints only
+This explicitly invoked command makes two synthetic Cloudflare Workers AI requests and prints only
 verification status. Automated tests mock HTTP and do not use your API credentials.
 `uv run python -m app.main` now starts the Telegram long-polling runtime after validating
 configuration and checking the database migration revision. Natural-language messages
-call NaraRouter; commands and confirmation buttons bypass it.
-The default model is `deepseek-v4-pro`, with `NARAROUTER_REASONING_EFFORT=high` and
-`NARAROUTER_TEMPERATURE=0.6`. Deployment explicitly supplies these reasoning and temperature
-settings. `NARAROUTER_BASE_URL` defaults to `https://router.bynara.id/v1`. The shared AI
-request deadline remains 30 seconds. The client uses HTTPX with OpenAI-compatible native
-tool calls and no provider SDK or AI framework.
+call Cloudflare Workers AI; commands and confirmation buttons bypass it.
+The default model is `@cf/zai-org/glm-4.7-flash`, with `CLOUDFLARE_ENABLE_THINKING=true`
+and `CLOUDFLARE_TEMPERATURE=0.6`. The client sends the model's documented
+`chat_template_kwargs` thinking controls and `max_completion_tokens=8192`. The endpoint
+is constructed from your validated account ID at
+`https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1/chat/completions`.
+The shared AI request deadline remains 30 seconds. The client uses HTTPX with native
+OpenAI-compatible tool calls and no provider SDK or AI framework.
 
-For the migration from Mistral, add **NARAROUTER_API_KEY** to GitHub's **production**
-environment before pushing these changes. The old `MISTRAL_API_KEY` is no longer read
-or uploaded. For local use, replace the old Mistral settings in your ignored `.env` with
-the `NARAROUTER_*` entries from `.env.example`. Never reuse a Mistral key for NaraRouter.
+The older NaraRouter diagnostic is retained separately for manual troubleshooting. It
+requires its own `NARAROUTER_API_KEY` and is never used by the application:
+
+To probe access and billing evidence for `auto/bynara`, `deepseek-v4.1-flash`,
+`deepseek-v4-flash` and `deepseek-v4-pro`, run:
+
+```sh
+uv run python -m scripts.probe_nararouter_models
+```
+
+This explicitly invoked diagnostic reads the ignored `.env` and sends one request per
+model using exactly the documented minimal body: `model` and a user message saying
+`Hello`. Provider output/reasoning defaults apply; it adds no other model parameters.
+It reads public pricing and the documented free MCP balance endpoint before/after,
+without retries or Telegram/financial storage access. Output includes published PAYG
+rates/flags, HTTP status, safe error type, token counts, any reported request cost, and
+any observable account-balance delta. Published prices are separate from account-specific
+free entitlements. A successful request or unchanged balance does not prove free access;
+settlement delays and other account activity may affect deltas. HTTP 402 indicates credits
+are required. TLS/network failure leaves billing unknown. HTTPS certificate verification
+remains enabled. These probes do not verify native tool calling or production budgets.
+
+For the migration from NaraRouter, add **CLOUDFLARE_API_KEY** and
+**CLOUDFLARE_ACCOUNT_ID** to GitHub's **production** environment before pushing.
+The key must be a Bearer API token with Workers AI Read/Edit permissions for that account.
+Production no longer reads or uploads `MISTRAL_*` or `NARAROUTER_*` settings. Configure
+the `CLOUDFLARE_*` entries from `.env.example` in the ignored local `.env` too.
 
 ## Delivery status
 
-Phases 0–5 are implemented and verified locally. The original Phase 0 Mistral live
-function-calling check passed before the provider migration; NaraRouter account/model
-access and live function calling require a new explicit smoke check. Phase 1 provides the financial engine,
+Phases 0–5 are implemented and verified locally. The Cloudflare migration has passed a
+live synthetic native-tool round trip and a full synthetic expense-preparation check,
+without Telegram messages or production records. Phase 1 provides the financial engine,
 SQLite schema/migrations and internal preparation/confirmation services. Phase 2 adds
 private-chat authorization, direct commands, inline confirmations, pending revision,
 cancellation, expiry, conversation persistence and startup/shutdown wiring. Phase 3 adds
-native NaraRouter function calling, strict tool schemas, the last 15 preceding messages,
+native Cloudflare Workers AI function calling, strict tool schemas, the last 15 preceding messages,
 natural-language creation/editing/deletion and grounded ledger queries.
 AI replies render Markdown headings, emphasis, lists and code using native Telegram
 formatting, including valid formatting across long-message splits.
@@ -65,7 +91,7 @@ Local checks and each phase's acceptance criteria gate development progress. Git
 only builds, publishes and deploys pushes to main; quality checks are run locally before commit.
 Phase 6 deployment code is implemented: a non-root Docker image, persistent SQLite
 Compose volume and a commit-pinned GitHub Actions → GHCR → VPS pipeline. Container/VPS
-acceptance for the NaraRouter migration requires the next successful deployment.
+acceptance for the Cloudflare Workers AI migration requires the next successful deployment.
 See [deployment setup, required secrets and operations](docs/DEPLOYMENT.md).
 Deployment uses the existing Wardrobe rootless VPS helper with app name
 `personal-finance-assistant`; container startup applies migrations before polling.
@@ -81,7 +107,8 @@ tables automatically. The initial schema's destructive downgrade is disabled.
 
 ## Running locally
 
-Fill the Telegram bot token, authorized private chat ID and NaraRouter key in ignored `.env`.
+Fill the Telegram bot token, authorized private chat ID, Cloudflare account ID and
+Workers AI Bearer token in the ignored `.env`.
 For a local development database, use the same exported URL for migration and runtime.
 PowerShell example:
 
@@ -99,7 +126,7 @@ SIGTERM. No live Telegram session was started during automated verification.
 
 Available commands are `/start`, `/balance`, `/today`, `/week`, `/month` and `/help`.
 Only the configured private chat **and** matching sender are authorized. `/start`
-preserves existing records. Commands work without a NaraRouter network connection.
+preserves existing records. Commands work without a Cloudflare Workers AI network connection.
 
 You can now write “I received my salary today, €800,” “I spent $30 on groceries,” or
 “How much have I spent this month?” All currency labels are interpreted as EUR. You can
@@ -129,7 +156,7 @@ database and sends no Telegram messages:
 uv run python -m app.ai.verify_agent
 ```
 
-It reads the local NaraRouter credentials, overrides the migration database URL explicitly,
+It reads the local Cloudflare Workers AI credentials, overrides the migration database URL explicitly,
 and checks that a “$30 groceries” request stages a 3000-cent expense without changing
 confirmed balances. Automated tests continue to use mocked external APIs.
 
@@ -163,4 +190,4 @@ excluded. Dates assume historical pace continues and are not guarantees. No goal
 
 Comparisons return absolute/category changes and null percentages for zero baselines.
 Observations include supporting figures, periods and ties; unsupported comparisons are
-omitted. Scheduled reports use deterministic templates and do not call NaraRouter.
+omitted. Scheduled reports use deterministic templates and do not call Cloudflare Workers AI.

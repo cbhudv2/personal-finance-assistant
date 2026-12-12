@@ -17,7 +17,7 @@ def test_logs_never_include_arbitrary_messages_or_exceptions():
 
 def test_known_events_preserve_safe_metadata_only():
     record = logging.LogRecord(
-        "app", logging.INFO, __file__, 1, "nararouter_smoke_failed", (), None
+        "app", logging.INFO, __file__, 1, "cloudflare_smoke_failed", (), None
     )
     record.error_class = "TimeoutError"
     record.duration_ms = 123

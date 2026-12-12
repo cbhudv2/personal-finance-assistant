@@ -1,4 +1,4 @@
-"""Validated OpenAI-compatible messages at the NaraRouter transport boundary."""
+"""Validated OpenAI-compatible messages at the Cloudflare transport boundary."""
 
 from typing import Literal
 

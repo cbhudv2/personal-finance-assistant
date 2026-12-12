@@ -1,4 +1,4 @@
-"""NaraRouter Chat Completions; retries belong to the agent's overall request budget."""
+"""Cloudflare Chat Completions; retries belong to the agent's overall request budget."""
 
 from typing import Any
 
@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.ai.messages import AssistantMessage, ChatMessage, ChatResponse
 from app.ai.prompts import TOOL_DESCRIPTIONS
 from app.ai.schemas import ARGUMENT_SCHEMAS
-from app.config import NaraRouterSettings
+from app.config import CloudflareSettings
 from app.services.interpretation import AIProtocolError
 
 
@@ -26,8 +26,8 @@ def native_tools() -> list[dict[str, Any]]:
     ]
 
 
-class NaraRouterClient:
-    def __init__(self, settings: NaraRouterSettings, http: httpx.AsyncClient | None = None) -> None:
+class CloudflareClient:
+    def __init__(self, settings: CloudflareSettings, http: httpx.AsyncClient | None = None) -> None:
         self.settings = settings
         self.http = http if http is not None else httpx.AsyncClient()
 
@@ -40,22 +40,25 @@ class NaraRouterClient:
         json_response: bool = False,
     ) -> AssistantMessage:
         payload: dict[str, Any] = {
-            "model": self.settings.nararouter_model,
+            "model": self.settings.cloudflare_model,
             "messages": [message.model_dump(exclude_none=True) for message in messages],
             "tools": tools,
             "tool_choice": "none" if final_only else "auto",
             "parallel_tool_calls": False,
-            "reasoning_effort": self.settings.nararouter_reasoning_effort,
-            "temperature": self.settings.nararouter_temperature,
-            "max_tokens": 8192,
+            "chat_template_kwargs": {
+                "enable_thinking": self.settings.cloudflare_enable_thinking,
+                "clear_thinking": False,
+            },
+            "temperature": self.settings.cloudflare_temperature,
+            "max_completion_tokens": 8192,
             "stream": False,
         }
         if json_response:
             payload["response_format"] = {"type": "json_object"}
         response = await self.http.post(
-            self.settings.nararouter_base_url + "/chat/completions",
+            self.settings.cloudflare_base_url + "/chat/completions",
             headers={
-                "Authorization": "Bearer " + self.settings.nararouter_api_key.get_secret_value()
+                "Authorization": "Bearer " + self.settings.cloudflare_api_key.get_secret_value()
             },
             json=payload,
             timeout=self.settings.ai_request_timeout_seconds,

@@ -29,32 +29,34 @@ Create the **production** environment in GitHub Settings → Environments and se
 | `VPS_KNOWN_HOSTS` | Independently verified SSH host-key line |
 | `TELEGRAM_BOT_TOKEN` | Finance bot's token |
 | `TELEGRAM_CHAT_ID` | Your positive private Telegram chat ID, not the bot ID |
-| `NARAROUTER_API_KEY` | NaraRouter API key |
+| `CLOUDFLARE_API_KEY` | Bearer API token with Workers AI Read/Edit permissions |
+| `CLOUDFLARE_ACCOUNT_ID` | 32-character hexadecimal account ID for that token |
 
-Optional: `VPS_PORT` (22 by default), `NARAROUTER_MODEL` (`deepseek-v4-pro` by default).
-The generated environment explicitly sets `NARAROUTER_REASONING_EFFORT=high` and
-`NARAROUTER_TEMPERATURE=0.6`; no new GitHub secrets are required for these settings.
+Optional: `VPS_PORT` (22 by default), `CLOUDFLARE_MODEL` (`@cf/zai-org/glm-4.7-flash` by default).
+The generated environment explicitly sets `CLOUDFLARE_ENABLE_THINKING=true` and
+`CLOUDFLARE_TEMPERATURE=0.6`; neither setting needs a GitHub secret.
 The Wardrobe example's environment variables `VPS_HOST`/`VPS_USER` remain supported as
-fallbacks; `VPS_PORT` and `NARAROUTER_MODEL` can also be variables. Secrets take precedence.
+fallbacks; `VPS_PORT` and `CLOUDFLARE_MODEL` can also be variables. Secrets take precedence.
 `GITHUB_TOKEN` is supplied automatically for GHCR publication and package-read login.
 If the package existed outside this repository, grant this repository access to it.
 
 Protect main and restrict the production environment to main. Commit/push the changes to
 start deployment; re-running a failed main workflow creates another deployment attempt.
 The existing SSH infrastructure secrets and Wardrobe helper are reused. For the AI
-provider migration, add **NARAROUTER_API_KEY** to the **production** environment before
-pushing these changes. Existing `MISTRAL_API_KEY`/`MISTRAL_MODEL` values are ignored and
-are not transferred. No Docker group membership, rootful Docker service or helper
+provider migration, add **CLOUDFLARE_API_KEY** and **CLOUDFLARE_ACCOUNT_ID** to the
+**production** environment before pushing. Existing `MISTRAL_*` and `NARAROUTER_*`
+values are ignored and are not transferred. No Docker group membership, rootful Docker service or helper
 installation is needed if the same account already deploys Wardrobe successfully.
 
-The OpenAI-compatible API base URL defaults to `https://router.bynara.id/v1`; only set
-the optional `NARAROUTER_BASE_URL` GitHub environment variable if the endpoint changes.
-`NARAROUTER_MODEL` may be a secret or variable, with the selected
-`deepseek-v4-pro` alias as the default. Check account access with the explicit
+The OpenAI-compatible base URL is constructed from the validated account ID:
+`https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`.
+An arbitrary base URL cannot redirect the provider token to another host.
+`CLOUDFLARE_MODEL` may be a secret or variable, with the selected
+`@cf/zai-org/glm-4.7-flash` alias as the default. Check account access with the explicit
 synthetic `python -m app.ai.smoke` command locally after configuring the ignored `.env`.
 The provider migration requires no database migration, reset or volume change.
 
-When changing models, update any `NARAROUTER_MODEL` secret or variable in GitHub's
+When changing models, update any `CLOUDFLARE_MODEL` secret or variable in GitHub's
 production environment too, or remove it to use the repository default. An explicit
 secret/variable overrides the default during deployment.
 
@@ -123,7 +125,7 @@ continues to require an explicit `alembic upgrade head`.
 The adapter uses a server-side deployment flock, invokes the helper and verifies the
 requested image's Docker health for up to 120 seconds under normal daemon response times.
 Readiness starts after recovery/scheduler/command setup; an event-loop heartbeat updates
-every ten seconds and expires after 45. Health has no NaraRouter availability dependency.
+every ten seconds and expires after 45. Health has no Cloudflare Workers AI availability dependency.
 
 Only a healthy deployment updates `release.env`. If a newly created replacement fails,
 the adapter invokes the helper's volume-preserving `down` action and reports failure.
