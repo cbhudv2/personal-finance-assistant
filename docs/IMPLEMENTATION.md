@@ -824,3 +824,47 @@ Local verification: **450 tests passed** in the complete suite, including the mi
 finance/Telegram tests, account-ID validation, secret transfer/exclusion, Cloudflare wire
 format and safe rejection of invalid responses. Ruff lint/format and strict Linux-target
 mypy passed. GitHub remains build/publish/deploy only; no hosted quality gate was added.
+
+### Cloudflare request reliability (2026-12-14)
+
+The screenshot showed generic AI failures for bakery expenses, including fully English
+requests. Synthetic live reproduction found intermittent unstructured final replies and
+a failed formatting/grounding turn after staging. It also exposed old conversational
+requests being included in a new batch. Cloudflare's documented schema supports parallel
+tool calling; the client already disabled it, and tool execution was sequential.
+
+At the user's request, each new natural-language request now receives an English
+normalization pass first. This pass has no tools, uses a strict output schema and skips
+thinking. It does not resolve dates, calculate, add missing information or reinterpret
+future/hypothetical events as actual transactions. Original text remains stored unchanged
+and authoritative. A deterministic literal check rejects changed/added/dropped numeric
+or currency-symbol tokens, including decimal separators and signs; malformed hints are
+also discarded. This is an interpretation aid, not an independent financial source.
+
+The last 15 conversational messages are still included, as quoted reference data in the
+user payload, with the current original request and English hint in a separate object.
+They are not replayed as active user/assistant turns that can be mistaken for a combined
+request. The prompt clarifies ordinary expense shorthand, existing EUR/today defaults,
+original-language replies and serial native tool calls. Financial services, replay,
+atomic batches and authenticated inline-button commitment remain unchanged.
+
+Final formatting now uses the model's documented `json_schema` mode with required
+`FinalReply` fields and thinking disabled. The bounded repair receives explicit facts
+about staged proposal availability and successful read IDs; a proposal does not require
+read evidence, whereas financial Q&A still does. A complete outer JSON fence can be
+removed deterministically; arbitrary prose, partial JSON or invalid schemas are not
+silently accepted. The normalization pass shares the existing whole-request deadline
+and transient retry budget, and duplicate processed updates bypass both model stages.
+
+Mocked regressions cover original-language/history preservation, literal-change rejection,
+normalizer tool refusal, shared timeout/retry limits, confirmation-only financial effects,
+fenced replies and staged-proposal repair without invented read evidence. The explicit
+live verifier now checks groceries, all three screenshot phrasings and a Montenegrin
+bakery phrase against temporary synthetic storage only, with an unchanged confirmed
+balance required after each request. No production records or Telegram messages are used.
+
+Verification: **466 tests passed** in the complete local suite. Ruff lint/format, strict
+Linux-target mypy (including maintenance scripts), Actionlint and whitespace checks passed.
+All five live synthetic expense cases passed after the final context separation: each
+created exactly one expected pending expense and left confirmed balances unchanged.
+No database migration, new environment secret or hosted quality gate is required.

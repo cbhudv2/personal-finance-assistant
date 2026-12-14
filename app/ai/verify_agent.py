@@ -42,24 +42,32 @@ async def verify(url: str) -> None:
         )
         await financial.confirm(seed.id, seed.version)
         client = CloudflareClient(CloudflareSettings())
-        result = await FinanceAgent(client, financial).respond(
-            1, 1, "I spent $30 on groceries today."
+        cases = (
+            ("I spent $30 on groceries today.", 3000),
+            ("1.5 eating out in bakery", 150),
+            ("I spent 1.5 eur eating out in bakery", 150),
+            ("I paid 1.5 eur eating out", 150),
+            ("Potrošio sam 1,5 € u pekari.", 150),
         )
-        if result.operation_id is None:
-            raise RuntimeError("No pending proposal returned")
-        operation = await financial.get_operation(result.operation_id)
-        if len(operation.payload.changes) != 1:
-            raise RuntimeError("Unexpected proposal count")
-        draft = operation.payload.changes[0].draft
-        if (
-            draft is None
-            or draft.type != TransactionType.EXPENSE
-            or draft.amount_cents != 3000
-            or draft.transaction_date != today
-        ):
-            raise RuntimeError("Unexpected synthetic expense interpretation")
-        if (await financial.reconstruct()).balances.total_cents != 80000:
-            raise RuntimeError("An unconfirmed proposal affected balances")
+        agent = FinanceAgent(client, financial)
+        for index, (content, expected_cents) in enumerate(cases, 1):
+            result = await agent.respond(index, index, content)
+            if result.operation_id is None:
+                raise AIProtocolError("No pending proposal returned")
+            operation = await financial.get_operation(result.operation_id)
+            if len(operation.payload.changes) != 1:
+                raise AIProtocolError("Unexpected proposal count")
+            draft = operation.payload.changes[0].draft
+            if (
+                draft is None
+                or draft.type != TransactionType.EXPENSE
+                or draft.amount_cents != expected_cents
+                or draft.transaction_date != today
+            ):
+                raise AIProtocolError("Unexpected synthetic expense interpretation")
+            if (await financial.reconstruct()).balances.total_cents != 80000:
+                raise AIProtocolError("An unconfirmed proposal affected balances")
+            print(f"PASS: synthetic expense case {index}; proposal only.", flush=True)
     finally:
         try:
             if client is not None:

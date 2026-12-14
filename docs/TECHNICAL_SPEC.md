@@ -279,6 +279,27 @@ enforced. Reject malformed, empty, truncated or filtered completions. Never fall
 the old providers or send their credentials to Cloudflare Workers AI. Provider errors expose only safe
 status/class metadata. The Mistral SDK is removed from runtime dependencies.
 
+User-requested reliability update (2026-12-14): first translate/lightly normalize only
+the current message into English with no tools, thinking disabled and a constrained
+JSON schema (`english_text`, original `language`). Preserve all original numeric and
+currency-symbol literals, dates, uncertainty, negations, hypothetical/future meaning
+and missing information. The original message remains authoritative and is stored
+unchanged; discard an invalid or numerically changed interpretation aid and continue
+from the original. Normalization cannot execute tools or prepare/commit mutations.
+Recognize normal expense shorthand and existing default currency/date rules without
+inventing missing essential information. Respond in the original message's language.
+
+Send the last 15 preceding user/assistant messages as quoted `reference_history` data,
+separate from `current_request.original` and its optional English interpretation aid.
+History provides context and must never be replayed as new mutation requests. Keep
+`parallel_tool_calls=false` and execute returned tools serially. A whole fenced JSON
+reply may be parsed without another request; arbitrary prose still receives at most
+one tools-disabled `FinalReply` JSON-schema repair. That repair must distinguish complete
+staged proposals (no read evidence required) from financial answers (read evidence
+required) and incomplete requests (clarification, no partial proposal). Disable thinking
+on formatting-only turns. Normalization, interpretation and repair share the existing
+30-second overall deadline and two-retry budget; the five tool rounds remain unchanged.
+
 Each request includes system prompt, current local date/time, timezone, currency, last 15 preceding conversational messages, current message, active edit reference if applicable, and approved tool schemas. Financial context is retrieved on demand, not by sending the entire database.
 
 ```mermaid

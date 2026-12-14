@@ -149,6 +149,15 @@ columns plus a unique index. Apply `uv run alembic upgrade head` before running 
 AI requests default to a 30-second overall timeout, five tool rounds and two transient
 retries shared across the request. Commands and buttons remain usable during AI failure.
 
+Natural-language requests first pass through a tools-disabled English normalization step.
+The original text is retained and remains authoritative; changed numeric/currency literals
+cause the English hint to be discarded. Original-language replies are preserved. The
+last 15 conversational messages are sent as labelled reference data alongside a separate
+current-request object, so old messages are not presented as fresh instructions. Native
+tool calls execute sequentially with parallel calling disabled. Final formatting uses
+a constrained JSON schema and a single bounded repair; valid fenced JSON is accepted.
+Both stages share the same deadline/retry budget and cannot bypass inline confirmation.
+
 An optional live agent verification uses only synthetic data in a separate temporary
 database and sends no Telegram messages:
 
@@ -157,8 +166,9 @@ uv run python -m app.ai.verify_agent
 ```
 
 It reads the local Cloudflare Workers AI credentials, overrides the migration database URL explicitly,
-and checks that a “$30 groceries” request stages a 3000-cent expense without changing
-confirmed balances. Automated tests continue to use mocked external APIs.
+and checks groceries plus the shorthand/English/Montenegrin bakery regression cases.
+Each must stage only the requested expense without changing confirmed balances or
+repeating earlier requests. Automated tests continue to use mocked external APIs.
 
 ## Automation and intelligence
 

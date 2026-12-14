@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.ai.client import CloudflareClient
 from app.ai.context import build_context
 from app.ai.messages import AssistantMessage, ChatMessage, SystemMessage, ToolMessage
+from app.ai.normalization import EnglishRequest
 from app.ai.schemas import FinalReply
 from app.ai.tools import ToolSession, encode_json
 from app.services.confirmations import ConfirmationService
@@ -36,9 +37,13 @@ class FinanceAgent:
         messages: list[ChatMessage],
         retries: list[int],
         evidence: set[str],
+        proposal_ready: bool,
     ) -> FinalReply:
         try:
-            reply = FinalReply.model_validate_json(self._text(assistant))
+            text = self._text(assistant).strip()
+            if text.startswith(("```json\n", "```\n")) and text.endswith("```"):
+                text = text.split("\n", 1)[1][:-3].strip()
+            reply = FinalReply.model_validate_json(text)
         except ValidationError:
             reply = None
         if reply is not None and (
@@ -57,7 +62,14 @@ class FinanceAgent:
                     "evidence containing the actual native call IDs, never function names. "
                     "Use only these successful current read-tool IDs: "
                     + json.dumps(sorted(evidence))
-                    + ". Do not invent financial facts. With no read evidence, use clarification "
+                    + ". Valid staged mutation available: "
+                    + str(proposal_ready).lower()
+                    + ". If all requested changes are staged, use proposal; proposals do not "
+                    "require read evidence. Never discard a complete staged expense merely "
+                    "because it has no read-tool evidence. If anything requested remains "
+                    "missing, use clarification, never a partial proposal. "
+                    "Do not invent financial facts. With no read evidence or complete proposal, "
+                    "use clarification "
                     "to request missing information, or help for nonfinancial guidance/greetings. "
                     "Language must be a language code, e.g. en or sr. Schema: "
                     + json.dumps(FinalReply.model_json_schema())
@@ -70,10 +82,17 @@ class FinanceAgent:
         return FinalReply.model_validate_json(self._text(formatted))
 
     async def _complete(
-        self, messages: list[ChatMessage], retries: list[int], *, final_only: bool
+        self,
+        messages: list[ChatMessage],
+        retries: list[int],
+        *,
+        final_only: bool,
+        normalization: tuple[str, str] | None = None,
     ) -> AssistantMessage:
         while True:
             try:
+                if normalization is not None:
+                    return await self.client.normalize(*normalization)
                 return await self.client.complete(messages, final_only=final_only)
             except (httpx.RequestError, httpx.HTTPStatusError) as error:
                 transient = isinstance(error, httpx.RequestError) or error.response.status_code in {
@@ -125,9 +144,24 @@ class FinanceAgent:
             return InterpretationResult(operation_id=incoming.operation_id, duplicate=True)
         active = await self.financial.active_edit()
         now = self.financial._now()
-        messages = build_context(incoming, now, active, await self.conversations.language())
-        tools = ToolSession(self.financial, now.astimezone(LOCAL_TIMEZONE).date(), active)
+        language = await self.conversations.language()
         retries = [0]
+        translated = await self._complete(
+            [], retries, final_only=True, normalization=(content, language)
+        )
+        if translated.tool_calls:
+            raise AIProtocolError("Normalization must not request tools.")
+        try:
+            normalized = EnglishRequest.model_validate_json(self._text(translated))
+            if not normalized.preserves_literals(content):
+                raise ValueError("Normalization changed request literals")
+        except (ValidationError, ValueError):
+            normalized = None
+            logger.warning(
+                "ai_normalization_rejected", extra={"error_class": "InvalidNormalization"}
+            )
+        messages = build_context(incoming, now, active, language, normalized)
+        tools = ToolSession(self.financial, now.astimezone(LOCAL_TIMEZONE).date(), active)
         cache: dict[str, tuple[str, str, str]] = {}
         max_rounds = self.client.settings.ai_max_tool_rounds
         for round_index in range(max_rounds + 1):
@@ -136,7 +170,13 @@ class FinanceAgent:
             )
             calls = assistant.tool_calls or []
             if not calls:
-                reply = await self._final_reply(assistant, messages, retries, tools.read_evidence)
+                reply = await self._final_reply(
+                    assistant,
+                    messages,
+                    retries,
+                    tools.read_evidence,
+                    tools.payload() is not None and not tools.aborted,
+                )
                 if reply.answer_kind == "answer" and (
                     not reply.evidence or not set(reply.evidence) <= tools.read_evidence
                 ):

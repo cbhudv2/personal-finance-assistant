@@ -17,6 +17,7 @@ EVENTS = frozenset(
         "telegram_delivery_failed",
         "ai_request_completed",
         "ai_request_failed",
+        "ai_normalization_rejected",
         "scheduled_job_completed",
         "scheduled_job_failed",
         "notification_failed",

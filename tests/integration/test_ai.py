@@ -228,11 +228,12 @@ async def test_last_fifteen_messages_plus_current_and_local_context(financial):
     ):
         await agent.respond(1, 1001, "What can you do?")
     messages = script.requests[0]["messages"]
-    assert len(messages) == 17
-    assert [message["content"] for message in messages[1:-1]] == [
+    assert len(messages) == 2
+    context = json.loads(messages[-1]["content"])
+    assert [message["content"] for message in context["reference_history"]] == [
         f"history-{index}" for index in range(7, 22)
     ]
-    assert messages[-1]["content"] == "What can you do?"
+    assert context["current_request"]["original"] == "What can you do?"
     assert "Europe/Podgorica" in messages[0]["content"]
     assert "2026-11-28T13:00:00+01:00" in messages[0]["content"]
     assert all(message["role"] != "tool" for message in messages)
@@ -443,7 +444,7 @@ async def test_native_final_text_is_reformatted_in_one_tools_disabled_json_turn(
     assert result.operation_id
     assert script.requests[0].get("response_format") is None
     assert script.requests[2]["tool_choice"] == "none"
-    assert script.requests[2]["response_format"]["type"] == "json_object"
+    assert script.requests[2]["response_format"]["type"] == "json_schema"
 
 
 async def test_natural_pending_edit_flows_through_telegram_and_requires_new_buttons(financial):

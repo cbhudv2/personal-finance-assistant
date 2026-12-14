@@ -1,20 +1,26 @@
 import json
 from datetime import datetime
 
-from app.ai.messages import AssistantMessage, ChatMessage, SystemMessage, UserMessage
+from app.ai.messages import ChatMessage, SystemMessage, UserMessage
+from app.ai.normalization import EnglishRequest
 from app.ai.prompts import BASE_PROMPT
 from app.services.contracts import IncomingContext, PendingOperation
 from app.services.transactions import LOCAL_TIMEZONE
 
 
 def build_context(
-    incoming: IncomingContext, now: datetime, active: PendingOperation | None, language: str
+    incoming: IncomingContext,
+    now: datetime,
+    active: PendingOperation | None,
+    language: str,
+    normalized: EnglishRequest | None = None,
 ) -> list[ChatMessage]:
     metadata = {
         "request_local_datetime": now.astimezone(LOCAL_TIMEZONE).isoformat(),
         "timezone": "Europe/Podgorica",
         "currency": "EUR",
         "preferred_language": language,
+        "original_message_language": normalized.language if normalized else language,
         "active_edit": {
             "operation_id": active.id,
             "version": active.version,
@@ -27,10 +33,24 @@ def build_context(
     messages: list[ChatMessage] = [
         SystemMessage(content=BASE_PROMPT + "\nRequest context:\n" + json.dumps(metadata))
     ]
-    for message in incoming.history:
-        if message.role == "user":
-            messages.append(UserMessage(content=message.content))
-        elif message.role == "assistant":
-            messages.append(AssistantMessage(content=message.content))
-    messages.append(UserMessage(content=incoming.current.content))
+    messages.append(
+        UserMessage(
+            content=json.dumps(
+                {
+                    "reference_history": [
+                        {"role": message.role, "content": message.content}
+                        for message in incoming.history
+                        if message.role in {"user", "assistant"}
+                    ],
+                    "current_request": {
+                        "original": incoming.current.content,
+                        "english_interpretation_aid": normalized.english_text
+                        if normalized
+                        else None,
+                    },
+                },
+                ensure_ascii=False,
+            )
+        )
+    )
     return messages

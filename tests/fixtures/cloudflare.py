@@ -44,9 +44,11 @@ def proposed(amount=80000, type="income", description="Salary", day=None, **extr
 
 
 class ScriptedCloudflare:
-    def __init__(self, responses):
+    def __init__(self, responses, normalizations=None):
         self.responses = list(responses)
         self.requests = []
+        self.normalizations = list(normalizations or [])
+        self.normalization_requests = []
 
     async def handle(self, request):
         assert (
@@ -54,12 +56,31 @@ class ScriptedCloudflare:
             == "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/ai/v1/chat/completions"
         )
         assert request.headers["Authorization"] == "Bearer synthetic-api-key"
-        self.requests.append(json.loads(request.content))
-        if not self.responses:
-            raise AssertionError("Unscripted Cloudflare request")
-        result = self.responses.pop(0)
+        payload = json.loads(request.content)
+        normalizing = (
+            payload.get("response_format", {}).get("json_schema", {}).get("name")
+            == "EnglishRequest"
+        )
+        if normalizing:
+            self.normalization_requests.append(payload)
+            original = json.loads(payload["messages"][-1]["content"])
+            result = (
+                self.normalizations.pop(0)
+                if self.normalizations
+                else {
+                    "role": "assistant",
+                    "content": json.dumps(
+                        {"english_text": original["original_request"], "language": "en"}
+                    ),
+                }
+            )
+        else:
+            self.requests.append(payload)
+            if not self.responses:
+                raise AssertionError("Unscripted Cloudflare request")
+            result = self.responses.pop(0)
         if callable(result):
-            result = result(self.requests[-1])
+            result = result(payload)
             if inspect.isawaitable(result):
                 result = await result
         if isinstance(result, Exception):
@@ -89,8 +110,8 @@ class ScriptedCloudflare:
 
 
 @asynccontextmanager
-async def agent_for(financial, responses, **overrides):
-    script = ScriptedCloudflare(responses)
+async def agent_for(financial, responses, *, normalizations=None, **overrides):
+    script = ScriptedCloudflare(responses, normalizations)
     values = {
         "cloudflare_account_id": "a" * 32,
         "cloudflare_api_key": "synthetic-api-key",

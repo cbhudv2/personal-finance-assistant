@@ -60,7 +60,9 @@ async def test_chat_sends_authenticated_openai_request_and_final_json_controls()
     assert all(request["parallel_tool_calls"] is False for request in requests)
     assert requests[0]["tool_choice"] == "auto" and "response_format" not in requests[0]
     assert requests[1]["tool_choice"] == "none"
-    assert requests[1]["response_format"] == {"type": "json_object"}
+    assert requests[1]["response_format"]["type"] == "json_schema"
+    assert requests[1]["response_format"]["json_schema"]["name"] == "FinalReply"
+    assert requests[1]["response_format"]["json_schema"]["strict"] is True
     assert all("confirm" not in tool["function"]["name"] for tool in requests[0]["tools"])
     assert "synthetic-key" not in json.dumps(requests)
 
